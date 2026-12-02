@@ -19,7 +19,7 @@ export const DUSK_RIBBON: LookRecipe = {
     bloomThreshold: 1.1, bloomStrength: 0.7, exposure: 1.0, vignette: 0.38, grain: 0.035,
     saturation: 1.05, contrast: 1.06, lift: '#0a0807', gain: '#fff4ea',
   },
-  roles: { ground: '#3b2c2c', road: '#f0c9a0', hazard: '#1d1517', actor: '#00877c' },
+  roles: { ground: '#3b2c2c', road: '#f0c9a0', hazard: '#1d1517', actor: '#006a60' },
   layers: ['#2b2226', '#4a3434', '#7a5046', '#a86c57'],
 };
 
