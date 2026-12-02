@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Style board</title>
+<style>
+html,body{margin:0;overflow:hidden;background:#17191b;color:#e9e6df;font:13px/1.35 "Segoe UI",system-ui,sans-serif}
+body.board{width:1280px;height:800px}
+#refs,#head,#cost{display:none}
+body.board #refs{display:block;position:absolute;left:0;top:0;width:300px;height:800px;box-sizing:border-box;padding:10px;background:#0f1011;border-right:1px solid #2c2f33}
+#refs h2{margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#9aa3a8}
+#refs figure{margin:0 0 8px}#refs img{width:280px;height:300px;object-fit:cover;display:block;border-radius:4px}
+#refs figcaption{font-size:11px;color:#9aa3a8;margin-top:3px}#refs .q{font-size:12px;color:#d8d2c4;margin:6px 0 0}
+body.board #head{display:flex;position:absolute;left:310px;top:0;width:960px;height:44px;align-items:center;gap:14px}
+#head b{font-size:17px}#head span{font-size:15px;color:#f2c77c}#head i{margin-left:auto;font-size:11px;color:#8b9399}
+#stage{position:absolute;left:0;top:0}
+body.board #stage{left:310px;top:44px;width:960px;height:732px}
+#stage canvas{display:block}
+.lab{position:absolute;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#fff;background:rgba(0,0,0,.5);padding:1px 6px;border-radius:3px}
+body.board #cost{display:block;position:absolute;left:310px;top:779px;width:960px;font-size:12px;color:#b9c4c9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style></head>
+<body><aside id="refs"></aside><header id="head"></header><main id="stage"></main><footer id="cost"></footer>
+<script src="dist/styles.js"></script></body></html>

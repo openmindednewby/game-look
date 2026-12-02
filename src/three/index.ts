@@ -6,3 +6,4 @@ export * from './materials';
 export * from './foreground';
 export * from './painterly';
 export * from './cards';
+export * from './stylekit';
