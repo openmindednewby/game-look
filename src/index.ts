@@ -1,3 +1,4 @@
 export * from './types';
 export * from './color';
 export * from './rig';
+export * from './organic';

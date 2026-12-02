@@ -7,7 +7,7 @@ import { chromium } from 'playwright';
 const here = dirname(fileURLToPath(import.meta.url));
 const outDir = resolve(process.argv[2] ?? resolve(here, 'frames'));
 const only = process.argv[3];
-const LOOKS = ['dusk-ribbon', 'toy-diorama', 'painted-glow'];
+const LOOKS = ['dusk-ribbon', 'toy-diorama', 'painted-glow', 'painted-glow-p1'];
 const DEVICES = {
   mobile: { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 },
   desktop: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },

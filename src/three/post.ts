@@ -14,6 +14,7 @@ import {
   WebGLRenderTarget,
 } from 'three';
 import type { PostLook } from '../types';
+import { createPainterlyMaterial, sizePainterly } from './painterly';
 
 const BLOOM_LEVELS = 3;
 const MSAA_SAMPLES = 4;
@@ -110,6 +111,8 @@ export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: C
   let sceneTarget = target(1, 1, MSAA_SAMPLES);
   let levels: WebGLRenderTarget[] = [];
   let scratch: WebGLRenderTarget[] = [];
+  let paintTarget = target(1, 1);
+  const painterly = look.painterly ? createPainterlyMaterial(look.painterly) : null;
   const quadCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const quad = new Mesh(new PlaneGeometry(2, 2));
   quad.frustumCulled = false;
@@ -147,8 +150,10 @@ export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: C
     setSize(width: number, height: number): void {
       const ratio = renderer.getPixelRatio();
       size.set(Math.round(width * ratio), Math.round(height * ratio));
-      [sceneTarget, ...levels, ...scratch].forEach((t) => t.dispose());
+      [sceneTarget, paintTarget, ...levels, ...scratch].forEach((t) => t.dispose());
       sceneTarget = target(size.x, size.y, MSAA_SAMPLES);
+      paintTarget = target(size.x, size.y);
+      if (painterly && look.painterly) sizePainterly(painterly, look.painterly, size.x, size.y);
       levels = [];
       scratch = [];
       for (let i = 0; i < BLOOM_LEVELS; i++) {
@@ -160,13 +165,19 @@ export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: C
     render(time: number): void {
       renderer.setRenderTarget(sceneTarget);
       renderer.render(scene, camera);
-      bright.uniforms['tInput']!.value = sceneTarget.texture;
+      let sceneTexture = sceneTarget.texture;
+      if (painterly) {
+        painterly.uniforms['tInput']!.value = sceneTarget.texture;
+        draw(painterly, paintTarget);
+        sceneTexture = paintTarget.texture;
+      }
+      bright.uniforms['tInput']!.value = sceneTexture;
       draw(bright, levels[0]!);
       levels.forEach((level, i) => {
         const input = i === 0 ? level.texture : levels[i - 1]!.texture;
         blurInto(input, level, scratch[i]!);
       });
-      composite.uniforms['tScene']!.value = sceneTarget.texture;
+      composite.uniforms['tScene']!.value = sceneTexture;
       composite.uniforms['tBloom0']!.value = levels[0]!.texture;
       composite.uniforms['tBloom1']!.value = levels[1]!.texture;
       composite.uniforms['tBloom2']!.value = levels[2]!.texture;
@@ -174,8 +185,9 @@ export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: C
       draw(composite, null);
     },
     dispose(): void {
-      [sceneTarget, ...levels, ...scratch].forEach((t) => t.dispose());
+      [sceneTarget, paintTarget, ...levels, ...scratch].forEach((t) => t.dispose());
       [bright, blur, composite].forEach((m) => m.dispose());
+      painterly?.dispose();
       quad.geometry.dispose();
     },
   };

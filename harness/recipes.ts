@@ -69,7 +69,14 @@ export const PAINTED_GLOW: LookRecipe = {
   layers: ['#050b0f', '#0c2128', '#164049', '#245f66'],
 };
 
+export const PAINTED_GLOW_P1: LookRecipe = {
+  ...PAINTED_GLOW,
+  id: 'painted-glow-p1',
+  post: { ...PAINTED_GLOW.post, painterly: { radius: 3, warp: 0.003, strokes: 0.28, strokeScale: 140 } },
+};
+
 export const RECIPES: Record<string, LookRecipe> = {
+  [PAINTED_GLOW_P1.id]: PAINTED_GLOW_P1,
   [DUSK_RIBBON.id]: DUSK_RIBBON,
   [TOY_DIORAMA.id]: TOY_DIORAMA,
   [PAINTED_GLOW.id]: PAINTED_GLOW,
