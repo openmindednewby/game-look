@@ -1,40 +1,78 @@
 {
   "name": "@dloizides/game-look",
   "version": "0.1.0",
-  "description": "Engine-level look rig for three.js games: a look recipe contract (sky, fog, light, ribbon, post), role value-gap checks, a gradient sky with sun, a fog and light rig, a ribbon-road geometry and material, and an HDR post stack (bloom, ACES, grade, vignette, grain, dither).",
-  "keywords": ["game", "three", "post-processing", "bloom", "sky", "fog", "look"],
+  "description": "Engine-level look rig for three.js games: a look recipe contract (sky, fog, light, ribbon, post), role value-gap checks, a gradient sky with sun, a fog and light rig, a ribbon-road geometry and material, and an HDR post stack (bloom, ACES, grade, vignette, grain, dither), plus an offline asset baker (shape + paint recipes as data to a PNG atlas) and atlas card layers.",
+  "keywords": [
+    "game",
+    "three",
+    "post-processing",
+    "bloom",
+    "sky",
+    "fog",
+    "look"
+  ],
   "author": "dloizides",
   "license": "MIT",
-  "repository": { "type": "git", "url": "https://github.com/openmindednewby/game-look.git" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/openmindednewby/game-look.git"
+  },
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": { "types": "./dist/index.d.mts", "default": "./dist/index.mjs" },
-      "require": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
     },
     "./three": {
-      "import": { "types": "./dist/three.d.mts", "default": "./dist/three.mjs" },
-      "require": { "types": "./dist/three.d.ts", "default": "./dist/three.js" }
+      "import": {
+        "types": "./dist/three.d.mts",
+        "default": "./dist/three.mjs"
+      },
+      "require": {
+        "types": "./dist/three.d.ts",
+        "default": "./dist/three.js"
+      }
     }
   },
-  "typesVersions": { "*": { "three": ["./dist/three.d.ts"] } },
-  "files": ["dist", "README.md"],
+  "typesVersions": {
+    "*": {
+      "three": [
+        "./dist/three.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "sideEffects": false,
-  "engines": { "node": ">=18.0.0" },
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "scripts": {
     "build": "rimraf dist && tsup",
     "test": "jest",
     "test:coverage": "jest --coverage",
     "lint": "eslint src --ext .ts",
     "typecheck": "tsc --noEmit",
-    "harness:build": "esbuild harness/main.ts --bundle --format=iife --outfile=harness/dist/bundle.js",
+    "harness:build": "esbuild harness/main.ts --bundle --format=iife --loader:.png=dataurl --outfile=harness/dist/bundle.js",
     "frames": "npm run harness:build && node harness/capture.mjs",
     "frames:check": "node harness/check-frames.mjs",
-    "prepublishOnly": "npm run build && npm run test"
+    "prepublishOnly": "npm run build && npm run test",
+    "bake": "esbuild src/bake/cli.ts --bundle --platform=node --format=esm --outfile=harness/dist/bake-cli.mjs && node harness/dist/bake-cli.mjs",
+    "bake:harness": "npm run bake -- harness/assets/painted-forest.recipes.json harness/assets"
   },
-  "peerDependencies": { "three": ">=0.160.0" },
+  "peerDependencies": {
+    "three": ">=0.160.0"
+  },
   "devDependencies": {
     "@types/jest": "^29.5.0",
     "@types/node": "^20.19.32",
@@ -50,5 +88,8 @@
     "ts-jest": "^29.1.0",
     "tsup": "^8.0.0",
     "typescript": "^5.4.0"
+  },
+  "bin": {
+    "game-look-bake": "./dist/bake-cli.js"
   }
 }

@@ -96,7 +96,7 @@ function addHazard(scene: Scene, look: LookRecipe): Vector3 {
   return new Vector3(x, 0.7, HAZARD_Z + 0.31);
 }
 
-function addSpirit(scene: Scene, look: LookRecipe, actorZ: number, heroScale: number): Vector3 {
+export function addSpirit(scene: Scene, look: LookRecipe, actorZ: number, heroScale: number): Vector3 {
   const skin = createRimMaterial({ color: hdr(look.roles.actor, 2.6), rim: '#ffd9a0', rimStrength: 6, rimPower: 2, fog: false });
   const body = new Mesh(new SphereGeometry(0.42, 28, 18), skin);
   body.scale.set(1, 1.18, 1);

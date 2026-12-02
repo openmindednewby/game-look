@@ -9,7 +9,9 @@ const outDir = resolve(process.argv[2] ?? resolve(here, 'frames'));
 const only = process.argv[3];
 const LOOKS = [['dusk-ribbon', 'dusk-ribbon'], ['toy-diorama', 'toy-diorama'], ['painted-glow', 'painted-glow'], ['painted-glow-p1', 'painted-glow-p1'],
   ['p1-chase', 'painted-glow-p1&cam=chase&tier=low'], ['p1-fp', 'painted-glow-p1&cam=fp&tier=low'],
-  ['p1hi-chase', 'painted-glow-p1&cam=chase&tier=high'], ['p1hi-fp', 'painted-glow-p1&cam=fp&tier=high']];
+  ['p1hi-chase', 'painted-glow-p1&cam=chase&tier=high'], ['p1hi-fp', 'painted-glow-p1&cam=fp&tier=high'],
+  ['r3-chase', 'painted-glow-r3&cam=chase&tier=low'], ['r3-fp', 'painted-glow-r3&cam=fp&tier=low'],
+  ['r3fast-chase', 'painted-glow-r3&cam=chase&tier=fast'], ['r3fast-fp', 'painted-glow-r3&cam=fp&tier=fast']];
 const DEVICES = {
   mobile: { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 },
   desktop: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },

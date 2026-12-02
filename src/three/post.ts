@@ -119,14 +119,14 @@ export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: C
   let levels: WebGLRenderTarget[] = [];
   let scratch: WebGLRenderTarget[] = [];
   let paintTarget = target(1, 1);
-  const painterly = look.painterly ? createPainterlyMaterial(look.painterly) : null;
+  const painterly = look.painterly && quality.paintScale > 0 ? createPainterlyMaterial(look.painterly) : null;
   const quadCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const quad = new Mesh(new PlaneGeometry(2, 2));
   quad.frustumCulled = false;
   const bright = quadMaterial(BRIGHT_FRAGMENT, { tInput: { value: null }, threshold: { value: look.bloomThreshold } });
   const blur = quadMaterial(BLUR_FRAGMENT, { tInput: { value: null }, direction: { value: new Vector2() }, texel: { value: new Vector2() } });
   const composite = quadMaterial(COMPOSITE_FRAGMENT, {
-    tScene: { value: null }, tSharp: { value: null }, rimKeep: { value: look.painterly ? quality.rimKeep : 0 }, tBloom0: { value: null }, tBloom1: { value: null }, tBloom2: { value: null },
+    tScene: { value: null }, tSharp: { value: null }, rimKeep: { value: painterly ? quality.rimKeep : 0 }, tBloom0: { value: null }, tBloom1: { value: null }, tBloom2: { value: null },
     bloomStrength: { value: look.bloomStrength }, exposure: { value: look.exposure }, vignette: { value: look.vignette },
     grain: { value: look.grain }, saturation: { value: look.saturation }, contrast: { value: look.contrast },
     time: { value: 0 }, lift: { value: new Color(look.lift).convertLinearToSRGB() },
