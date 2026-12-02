@@ -15,7 +15,7 @@ export function buildRibbonGeometry(points: readonly Vector3[], width: number): 
     const next = points[Math.min(points.length - 1, i + 1)] as Vector3;
     const forward = next.clone().sub(prev).normalize();
     const side = new Vector3().crossVectors(forward, UP).normalize().multiplyScalar(width / 2);
-    if (i > 0) travelled += p.distanceTo(prev);
+    if (i > 0) {travelled += p.distanceTo(prev);}
     const left = p.clone().sub(side);
     const right = p.clone().add(side);
     positions.push(left.x, left.y, left.z, right.x, right.y, right.z);
@@ -23,7 +23,7 @@ export function buildRibbonGeometry(points: readonly Vector3[], width: number): 
     normals.push(0, 1, 0, 0, 1, 0);
     if (i > 0) {
       const a = (i - 1) * 2;
-      indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
     }
   });
   const geometry = new BufferGeometry();

@@ -229,10 +229,10 @@ function addToyProps(scene: Scene, ramp: DataTexture): void {
 }
 
 function addPaintedProps(scene: Scene, look: LookRecipe): void {
-  const depths = [-40, -75, -120, -180];
+  const depths = [-60, -95, -140, -200];
   look.layers.forEach((c, i) => {
     const base = 12 + i * 5;
-    scene.add(ridge(c, depths[i]!, base, 9, 0.09 - i * 0.012, i + 5, 7 + i * 2));
+    scene.add(ridge(c, depths[i]!, base, 14, 0.16 - i * 0.02, i + 5, 4 + i * 1.5));
     const mat = new MeshBasicMaterial({ color: c, fog: true });
     for (let t = 0; t < 70; t++) {
       const x = (hash(t * 7 + i * 31) - 0.5) * 260;
@@ -309,12 +309,12 @@ function addActor(scene: Scene, style: Style, look: LookRecipe, ramp: DataTextur
   if (style === 'painted') {
     const orb = new Mesh(new SphereGeometry(0.42, 24, 16), new MeshBasicMaterial({ color: hdr(look.roles.actor, 5), fog: false }));
     orb.position.set(x, 1.3, ACTOR_Z);
-    const glow = new PointLight(new Color('#ffd9a0'), 40, 24, 2);
+    const glow = new PointLight(new Color('#ffd9a0'), 12, 24, 2);
     glow.position.copy(orb.position);
     scene.add(orb, glow);
     return orb.position.clone();
   }
-  const glider = new Mesh(new ConeGeometry(0.55, 1.7, 3), new MeshBasicMaterial({ color: look.roles.actor, fog: true }));
+  const glider = new Mesh(new ConeGeometry(0.42, 1.3, 3), new MeshBasicMaterial({ color: look.roles.actor, fog: true }));
   glider.rotation.x = -Math.PI / 2;
   glider.position.set(x, 0.42, ACTOR_Z);
   const trailPts = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => new Vector3(pathX(style, ACTOR_Z + 0.8 + k), 0.2, ACTOR_Z + 0.8 + k));
