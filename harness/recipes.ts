@@ -72,6 +72,7 @@ export const PAINTED_GLOW: LookRecipe = {
 export const PAINTED_GLOW_P1: LookRecipe = {
   ...PAINTED_GLOW,
   id: 'painted-glow-p1',
+  sky: { ...PAINTED_GLOW.sky, zenith: '#03101a', horizon: '#256f72', glowPower: 9, glowStrength: 0.55 },
   post: { ...PAINTED_GLOW.post, painterly: { radius: 3, warp: 0.003, strokes: 0.28, strokeScale: 140 } },
 };
 

@@ -1,4 +1,4 @@
-import { AdditiveBlending, Color, Mesh, MeshBasicMaterial, type PerspectiveCamera, PointLight, type Scene, SphereGeometry, Vector3 } from 'three';
+import { AdditiveBlending, Color, Group, Mesh, MeshBasicMaterial, type PerspectiveCamera, PointLight, type Scene, SphereGeometry, Vector3 } from 'three';
 import { bentPath, hash1, type LookRecipe, type Vec3 } from '../src';
 import {
   buildClumps, buildSplineRidge, buildTaperedTubes, type ClumpSpec, createForegroundFrame, createOutlineMaterial,
@@ -8,6 +8,14 @@ import {
 const ROAD_HALF = 3;
 const HAZARD_Z = -34;
 const ACTOR_Z = 4;
+const HERO_SCALE = 0.55;
+const HERO_SIDE_SHIFT = 0.2;
+const TRUNK_RIM = 0.22;
+const TRUNK_RIM_POWER = 7;
+const PORTRAIT_REACH = 0.42;
+const PORTRAIT_BLUR = 0.0025;
+const CANOPY_RIM = 1.1;
+const CANOPY_RIM_POWER = 6;
 const DEPTHS = [-60, -95, -140, -200];
 
 const pathX = (z: number): number => 8 * Math.sin(z * 0.03 + 0.6);
@@ -37,8 +45,8 @@ function addForest(scene: Scene, look: LookRecipe): void {
       const top = trunk[trunk.length - 1]!;
       clumps.push({ centre: [top[0], top[1] - 1, tz], radius: 2.5 + hash1(t + 13) * 3, lobes: 4 + Math.floor(hash1(t) * 4), seed: t + i * 50, squash: 0.7 });
     }
-    scene.add(new Mesh(buildTaperedTubes(tubes, 6), createRimMaterial({ color: c, rim, rimStrength: 1.0 / (1 + i), rimPower: 4.5, backLightDir: look.sky.sunDir })));
-    scene.add(new Mesh(buildClumps(clumps), flat));
+    scene.add(new Mesh(buildTaperedTubes(tubes, 6), createRimMaterial({ color: c, rim, rimStrength: TRUNK_RIM / (1 + i), rimPower: TRUNK_RIM_POWER, backLightDir: look.sky.sunDir })));
+    scene.add(new Mesh(buildClumps(clumps), createRimMaterial({ color: c, rim, rimStrength: CANOPY_RIM / (1 + i), rimPower: CANOPY_RIM_POWER, backLightDir: look.sky.sunDir })));
   });
 }
 
@@ -84,17 +92,15 @@ function addHazard(scene: Scene, look: LookRecipe): Vector3 {
 }
 
 function addSpirit(scene: Scene, look: LookRecipe): Vector3 {
-  const x = pathX(ACTOR_Z);
-  const centre: Vec3 = [x, 1.6, ACTOR_Z];
   const skin = createRimMaterial({ color: hdr(look.roles.actor, 2.6), rim: '#ffd9a0', rimStrength: 6, rimPower: 2, fog: false });
   const body = new Mesh(new SphereGeometry(0.42, 28, 18), skin);
   body.scale.set(1, 1.18, 1);
-  body.position.set(...centre);
-  const ears: TubeSpec[] = [-1, 1].map((s) => ({ path: bentPath({ origin: [x + s * 0.17, 1.95, ACTOR_Z], height: 0.55, bend: 0.08, lean: s * 0.3, seed: 5 + s, segments: 6 }), base: 0.13, tip: 0.01 }));
+  body.position.set(0, 1.6, 0);
+  const ears: TubeSpec[] = [-1, 1].map((s) => ({ path: bentPath({ origin: [s * 0.17, 1.95, 0], height: 0.55, bend: 0.08, lean: s * 0.3, seed: 5 + s, segments: 6 }), base: 0.13, tip: 0.01 }));
   const tailPath: Vec3[] = [];
   for (let k = 0; k <= 14; k++) {
     const t = k / 14;
-    tailPath.push([x + 0.75 * Math.sin(t * 2.6), 1.5 - 0.75 * t + 0.25 * Math.sin(t * 5), ACTOR_Z + 0.25 + 1.8 * t]);
+    tailPath.push([0.75 * Math.sin(t * 2.6), 1.5 - 0.75 * t + 0.25 * Math.sin(t * 5), 0.25 + 1.8 * t]);
   }
   const tail = new Mesh(buildTaperedTubes([{ path: tailPath, base: 0.3, tip: 0.015, taperCurve: 0.8 }], 10), new MeshBasicMaterial({
     color: hdr(look.roles.actor, 1.8), transparent: true, opacity: 0.85, depthWrite: false, blending: AdditiveBlending, fog: false,
@@ -103,13 +109,18 @@ function addSpirit(scene: Scene, look: LookRecipe): Vector3 {
   const eyes = [-1, 1].map((s) => {
     const e = new Mesh(new SphereGeometry(0.065, 12, 8), eyeMat);
     e.scale.set(1, 1.5, 0.5);
-    e.position.set(x + s * 0.15, 1.7, ACTOR_Z + 0.4);
+    e.position.set(s * 0.15, 1.7, 0.4);
     return e;
   });
-  const glow = new PointLight(new Color('#ffd9a0'), 12, 24, 2);
-  glow.position.set(...centre);
-  scene.add(body, new Mesh(buildTaperedTubes(ears, 8), skin), tail, ...eyes, glow);
-  return body.position.clone();
+  const hero = new Group();
+  hero.add(body, new Mesh(buildTaperedTubes(ears, 8), skin), tail, ...eyes);
+  hero.scale.setScalar(HERO_SCALE);
+  hero.position.set(pathX(ACTOR_Z) + HERO_SIDE_SHIFT, 0, ACTOR_Z);
+  const centre = new Vector3(0, 1.6, 0).multiplyScalar(HERO_SCALE).add(hero.position);
+  const glow = new PointLight(new Color('#ffd9a0'), 12 * HERO_SCALE, 24, 2);
+  glow.position.copy(centre);
+  scene.add(hero, glow);
+  return centre;
 }
 
 /** P1 proof-frame world: organic forest, verge grass, drawn hazard and a rim-lit spirit hero. */
@@ -121,7 +132,7 @@ export function addP1World(scene: Scene, look: LookRecipe): { hazard: Vector3; a
 
 /** Dark blurred foreground frame placed just in front of the camera. */
 export function addP1Foreground(scene: Scene, camera: PerspectiveCamera, aspect: number): void {
-  const frame = createForegroundFrame({ color: '#020608', rim: '#a8e0cf', seed: 3, aspect, blurOfHeight: 0.006, reach: 0.5 });
+  const frame = createForegroundFrame({ color: '#020608', rim: '#e6fff6', seed: 3, aspect, blurOfHeight: aspect < 1 ? PORTRAIT_BLUR : 0.006, reach: aspect < 1 ? PORTRAIT_REACH : 0.5 });
   fitToCamera(frame, camera, 0.5);
   scene.add(frame);
 }
