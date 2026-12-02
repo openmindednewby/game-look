@@ -1,3 +1,4 @@
+import { poseFigure } from './figure';
 import { hash2 } from './noise';
 import type { Blob, CanopyShape, FanShape, ShapeRecipe, Silhouette, StrokeSeg, TrunkShape, TuftShape, SpriteVec } from './types';
 
@@ -89,5 +90,6 @@ export function shapeSilhouette(shape: ShapeRecipe): Silhouette {
     case 'tuft': return tuft(shape);
     case 'fan': return fan(shape);
     case 'custom': return { segs: shape.segs, blobs: shape.blobs };
+    case 'figure': return poseFigure(shape.rig, shape.pose, shape.aspect, shape);
   }
 }
