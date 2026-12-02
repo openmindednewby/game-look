@@ -1,31 +1,37 @@
 import { PCFSoftShadowMap, WebGLRenderer } from 'three';
-import { validateLook } from '../src';
+import { POST_QUALITY, postTargetMB, validateLook } from '../src';
 import { createPostStack } from '../src/three';
 import { RECIPES } from './recipes';
 import { addP1Foreground } from './scene-p1';
-import { buildScene } from './scenes';
+import { buildScene, type CamMode } from './scenes';
 
 const FRAMES_BEFORE_READY = 4;
 const FIXED_TIME = 1.234;
-const PERF_FRAMES = 8;
+const RUNNER_FOREGROUND_REACH = 0.7;
 
 const params = new URLSearchParams(location.search);
 const look = RECIPES[params.get('look') ?? 'dusk-ribbon'];
 const out = window as unknown as Record<string, unknown>;
 if (!look) {throw new Error(`unknown look ${params.get('look')}`);}
+const cam = (params.get('cam') ?? 'frame') as CamMode;
+const tierName = params.get('tier') === 'low' ? 'low' : 'high';
+const quality = POST_QUALITY[tierName];
+const dpr = Number(params.get('dpr') ?? '1');
+const perfFrames = Number(params.get('perf') ?? '8');
+const painterlyOn = look.post.painterly !== undefined;
 
 const width = window.innerWidth;
 const height = window.innerHeight;
 const renderer = new WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
-renderer.setPixelRatio(1);
+renderer.setPixelRatio(dpr);
 renderer.setSize(width, height);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
-const { scene, camera, samples } = buildScene(look, width / height);
-if (look.id === 'painted-glow-p1') {addP1Foreground(scene, camera, width / height);}
-const post = createPostStack(renderer, scene, camera, look.post);
+const { scene, camera, samples } = buildScene(look, width / height, cam);
+if (look.id === 'painted-glow-p1') {addP1Foreground(scene, camera, width / height, cam === 'frame' ? 1 : RUNNER_FOREGROUND_REACH);}
+const post = createPostStack(renderer, scene, camera, look.post, quality);
 post.setSize(width, height);
 out['__warnings'] = validateLook(look);
 
@@ -57,7 +63,7 @@ function measurePerf(): Record<string, number> {
   const calls = renderer.info.render.calls;
   const triangles = renderer.info.render.triangles;
   const times: number[] = [];
-  for (let i = 0; i < PERF_FRAMES; i++) {
+  for (let i = 0; i < perfFrames; i++) {
     const t0 = performance.now();
     post.render(FIXED_TIME);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
@@ -71,7 +77,8 @@ function measurePerf(): Record<string, number> {
   });
   return {
     calls, triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries,
-    sceneTexMB: sceneTexBytes / 1048576, medianMs: times[Math.floor(times.length / 2)]!, p95Ms: times[Math.floor(times.length * 0.95)]!,
+    sceneTexMB: sceneTexBytes / 1048576, postTargetMB: postTargetMB(Math.round(width * dpr), Math.round(height * dpr), quality, painterlyOn),
+    tierMsaa: quality.msaa, tierPaintScale: quality.paintScale, dpr, medianMs: times[Math.floor(times.length / 2)]!, p95Ms: times[Math.floor(times.length * 0.95)]!,
   };
 }
 tick();

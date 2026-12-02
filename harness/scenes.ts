@@ -39,6 +39,16 @@ export interface Sample { readonly name: string; readonly world: Vector3; readon
 export interface Built { readonly scene: Scene; readonly camera: PerspectiveCamera; readonly samples: Sample[] }
 
 type Style = 'dusk' | 'toy' | 'painted';
+/** frame = the target-frame camera; chase and fp copy Surge v1's rig (config.ts camDist/camHeight/fov, cameraRig.ts Chase row). */
+export type CamMode = 'frame' | 'chase' | 'fp';
+const RUNNER_FOV = 68;
+/** Runner cameras sit 16 m before the hazard, the distance a player reads it from at speed. */
+const RUNNER_ACTOR_Z = HAZARD_Z + 16;
+const CHASE_HERO_SCALE = 1;
+const RUNNER_VIEWS: Record<Exclude<CamMode, 'frame'>, { back: number; up: number; lookPast: number; lookY: number }> = {
+  chase: { back: 7.5, up: 3.4, lookPast: 8, lookY: 1 },
+  fp: { back: 0, up: 1.25, lookPast: 22, lookY: 0.6 },
+};
 
 function hash(n: number): number {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -324,6 +334,16 @@ function addActor(scene: Scene, style: Style, look: LookRecipe, ramp: DataTextur
   return glider.position.clone();
 }
 
+function runnerCamera(style: Style, mode: Exclude<CamMode, 'frame'>, aspect: number): PerspectiveCamera {
+  const v = RUNNER_VIEWS[mode];
+  const cam = new PerspectiveCamera(RUNNER_FOV, aspect, 0.1, 1500);
+  const z = RUNNER_ACTOR_Z + v.back;
+  cam.position.set(pathX(style, z), v.up, z);
+  const lz = RUNNER_ACTOR_Z - v.lookPast;
+  cam.lookAt(pathX(style, lz), v.lookY, lz);
+  return cam;
+}
+
 function cameraFor(style: Style, aspect: number): PerspectiveCamera {
   const portrait = aspect < 1;
   const fov = style === 'toy' ? (portrait ? 44 : 30) : portrait ? 64 : 48;
@@ -342,7 +362,7 @@ function cameraFor(style: Style, aspect: number): PerspectiveCamera {
 }
 
 /** Builds one target-frame scene (road, ground, layers, props, hazard, actor) for a look and screen aspect. */
-export function buildScene(look: LookRecipe, aspect: number): Built {
+export function buildScene(look: LookRecipe, aspect: number, cam: CamMode = 'frame'): Built {
   const style: Style = look.id.startsWith('toy') ? 'toy' : look.id.startsWith('painted') ? 'painted' : 'dusk';
   const scene = new Scene();
   applyLookRig(scene, look.fog, look.light);
@@ -357,11 +377,13 @@ export function buildScene(look: LookRecipe, aspect: number): Built {
   scene.add(road);
   if (style === 'dusk') {addDuskProps(scene, look);}
   if (style === 'toy') {addToyProps(scene, ramp);}
-  const world = look.id === 'painted-glow-p1' ? addP1World(scene, look) : null;
+  const world = look.id !== 'painted-glow-p1' ? null : cam === 'frame' ? addP1World(scene, look) : addP1World(scene, look, RUNNER_ACTOR_Z, cam === 'chase' ? CHASE_HERO_SCALE : undefined);
   if (style === 'painted') {addPaintedProps(scene, look, world !== null);}
   const hazard = world?.hazard ?? addHazard(scene, style, look);
   const actor = world?.actor ?? addActor(scene, style, look, ramp);
-  const camera = cameraFor(style, aspect);
+  const camera = cam === 'frame' ? cameraFor(style, aspect) : runnerCamera(style, cam, aspect);
+  const hero = scene.getObjectByName('hero');
+  if (hero && cam === 'fp') {hero.visible = false;}
   const groundZ = -12;
   const gx = pathX(style, groundZ) + ROAD_WIDTH * 1.1;
   const samples: Sample[] = [

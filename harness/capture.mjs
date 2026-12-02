@@ -7,7 +7,9 @@ import { chromium } from 'playwright';
 const here = dirname(fileURLToPath(import.meta.url));
 const outDir = resolve(process.argv[2] ?? resolve(here, 'frames'));
 const only = process.argv[3];
-const LOOKS = ['dusk-ribbon', 'toy-diorama', 'painted-glow', 'painted-glow-p1'];
+const LOOKS = [['dusk-ribbon', 'dusk-ribbon'], ['toy-diorama', 'toy-diorama'], ['painted-glow', 'painted-glow'], ['painted-glow-p1', 'painted-glow-p1'],
+  ['p1-chase', 'painted-glow-p1&cam=chase&tier=low'], ['p1-fp', 'painted-glow-p1&cam=fp&tier=low'],
+  ['p1hi-chase', 'painted-glow-p1&cam=chase&tier=high'], ['p1hi-fp', 'painted-glow-p1&cam=fp&tier=high']];
 const DEVICES = {
   mobile: { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 },
   desktop: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
@@ -21,10 +23,10 @@ const dirty = execSync('git status --porcelain -- src harness', { cwd: here }).t
 mkdirSync(outDir, { recursive: true });
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-for (const look of LOOKS) {
+for (const [lookName, look] of LOOKS) {
   for (const [vp, device] of Object.entries(DEVICES)) {
-    const name = `${look}-${vp}`;
-    if (only && only !== name) continue;
+    const name = `${lookName}-${vp}`;
+    if (only && !name.startsWith(only)) continue;
     const context = await browser.newContext(device);
     const page = await context.newPage();
     const errors = [];

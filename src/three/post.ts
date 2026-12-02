@@ -13,11 +13,11 @@ import {
   type WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
+import { POST_QUALITY, type PostQuality, scaledSize } from '../quality';
 import type { PostLook } from '../types';
 import { createPainterlyMaterial, sizePainterly } from './painterly';
 
 const BLOOM_LEVELS = 3;
-const MSAA_SAMPLES = 4;
 const BLUR_PASSES = 2;
 
 const QUAD_VERTEX = `
@@ -92,9 +92,10 @@ export interface PostStack {
   dispose(): void;
 }
 
-function target(width: number, height: number, samples = 0): WebGLRenderTarget {
+function target(width: number, height: number, samples = 0, depthBuffer = false): WebGLRenderTarget {
   return new WebGLRenderTarget(Math.max(1, width), Math.max(1, height), {
     type: HalfFloatType,
+    depthBuffer,
     minFilter: LinearFilter,
     magFilter: LinearFilter,
     samples,
@@ -105,10 +106,10 @@ function quadMaterial(fragmentShader: string, uniforms: Record<string, { value: 
   return new ShaderMaterial({ vertexShader: QUAD_VERTEX, fragmentShader, uniforms, depthTest: false, depthWrite: false });
 }
 
-/** Creates the HDR post stack: MSAA scene target, 3-level bloom, ACES tone map, lift/gain grade, vignette, grain, dither. */
-export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: Camera, look: PostLook): PostStack {
+/** Creates the HDR post stack: scene target, optional painterly pass, 3-level bloom, ACES tone map, grade, vignette, grain, dither; quality sets MSAA, paint scale and bloom start. */
+export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: Camera, look: PostLook, quality: PostQuality = POST_QUALITY.high): PostStack {
   const size = new Vector2(1, 1);
-  let sceneTarget = target(1, 1, MSAA_SAMPLES);
+  let sceneTarget = target(1, 1, quality.msaa, true);
   let levels: WebGLRenderTarget[] = [];
   let scratch: WebGLRenderTarget[] = [];
   let paintTarget = target(1, 1);
@@ -151,15 +152,16 @@ export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: C
       const ratio = renderer.getPixelRatio();
       size.set(Math.round(width * ratio), Math.round(height * ratio));
       [sceneTarget, paintTarget, ...levels, ...scratch].forEach((t) => t.dispose());
-      sceneTarget = target(size.x, size.y, MSAA_SAMPLES);
-      paintTarget = target(size.x, size.y);
-      if (painterly && look.painterly) sizePainterly(painterly, look.painterly, size.x, size.y);
+      sceneTarget = target(size.x, size.y, quality.msaa, true);
+      const [pw, ph] = scaledSize(size.x, size.y, quality.paintScale);
+      paintTarget = target(pw, ph);
+      if (painterly && look.painterly) sizePainterly(painterly, look.painterly, pw, ph);
       levels = [];
       scratch = [];
       for (let i = 0; i < BLOOM_LEVELS; i++) {
-        const divisor = 2 ** (i + 1);
-        levels.push(target(Math.round(size.x / divisor), Math.round(size.y / divisor)));
-        scratch.push(target(Math.round(size.x / divisor), Math.round(size.y / divisor)));
+        const [bw, bh] = scaledSize(size.x, size.y, 1 / 2 ** (i + quality.bloomStart));
+        levels.push(target(bw, bh));
+        scratch.push(target(bw, bh));
       }
     },
     render(time: number): void {

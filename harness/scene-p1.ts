@@ -91,7 +91,7 @@ function addHazard(scene: Scene, look: LookRecipe): Vector3 {
   return new Vector3(x, 0.7, HAZARD_Z + 0.31);
 }
 
-function addSpirit(scene: Scene, look: LookRecipe): Vector3 {
+function addSpirit(scene: Scene, look: LookRecipe, actorZ: number, heroScale: number): Vector3 {
   const skin = createRimMaterial({ color: hdr(look.roles.actor, 2.6), rim: '#ffd9a0', rimStrength: 6, rimPower: 2, fog: false });
   const body = new Mesh(new SphereGeometry(0.42, 28, 18), skin);
   body.scale.set(1, 1.18, 1);
@@ -113,26 +113,28 @@ function addSpirit(scene: Scene, look: LookRecipe): Vector3 {
     return e;
   });
   const hero = new Group();
+  hero.name = 'hero';
   hero.add(body, new Mesh(buildTaperedTubes(ears, 8), skin), tail, ...eyes);
-  hero.scale.setScalar(HERO_SCALE);
-  hero.position.set(pathX(ACTOR_Z) + HERO_SIDE_SHIFT, 0, ACTOR_Z);
-  const centre = new Vector3(0, 1.6, 0).multiplyScalar(HERO_SCALE).add(hero.position);
-  const glow = new PointLight(new Color('#ffd9a0'), 12 * HERO_SCALE, 24, 2);
+  hero.scale.setScalar(heroScale);
+  hero.position.set(pathX(actorZ) + HERO_SIDE_SHIFT, 0, actorZ);
+  const centre = new Vector3(0, 1.6, 0).multiplyScalar(heroScale).add(hero.position);
+  const glow = new PointLight(new Color('#ffd9a0'), 12 * heroScale, 24, 2);
   glow.position.copy(centre);
   scene.add(hero, glow);
   return centre;
 }
 
 /** P1 proof-frame world: organic forest, verge grass, drawn hazard and a rim-lit spirit hero. */
-export function addP1World(scene: Scene, look: LookRecipe): { hazard: Vector3; actor: Vector3 } {
+export function addP1World(scene: Scene, look: LookRecipe, actorZ = ACTOR_Z, heroScale = HERO_SCALE): { hazard: Vector3; actor: Vector3 } {
   addForest(scene, look);
   addVerge(scene, look);
-  return { hazard: addHazard(scene, look), actor: addSpirit(scene, look) };
+  return { hazard: addHazard(scene, look), actor: addSpirit(scene, look, actorZ, heroScale) };
 }
 
 /** Dark blurred foreground frame placed just in front of the camera. */
-export function addP1Foreground(scene: Scene, camera: PerspectiveCamera, aspect: number): void {
-  const frame = createForegroundFrame({ color: '#020608', rim: '#e6fff6', seed: 3, aspect, blurOfHeight: aspect < 1 ? PORTRAIT_BLUR : 0.006, reach: aspect < 1 ? PORTRAIT_REACH : 0.5 });
+export function addP1Foreground(scene: Scene, camera: PerspectiveCamera, aspect: number, reachScale = 1): void {
+  const reach = (aspect < 1 ? PORTRAIT_REACH : 0.5) * reachScale;
+  const frame = createForegroundFrame({ color: '#020608', rim: '#e6fff6', seed: 3, aspect, blurOfHeight: aspect < 1 ? PORTRAIT_BLUR : 0.006, reach });
   fitToCamera(frame, camera, 0.5);
   scene.add(frame);
 }

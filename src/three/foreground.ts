@@ -1,4 +1,4 @@
-import { CanvasTexture, Mesh, MeshBasicMaterial, type PerspectiveCamera, PlaneGeometry, SRGBColorSpace, Vector3 } from 'three';
+import { CanvasTexture, LinearFilter, Mesh, MeshBasicMaterial, type PerspectiveCamera, PlaneGeometry, SRGBColorSpace, Vector3 } from 'three';
 import { hash1 } from '../organic';
 
 export interface ForegroundFrameOptions {
@@ -121,6 +121,8 @@ export function paintForegroundFrame(o: ForegroundFrameOptions): CanvasTexture {
   g.filter = 'none';
   const tex = new CanvasTexture(out);
   tex.colorSpace = SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = LinearFilter;
   return tex;
 }
 
