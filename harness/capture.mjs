@@ -12,7 +12,7 @@ const DEVICES = {
   mobile: { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 },
   desktop: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
 };
-const READY_TIMEOUT_MS = 90000;
+const READY_TIMEOUT_MS = 240000;
 
 const pkg = JSON.parse(readFileSync(resolve(here, '../package.json'), 'utf8'));
 const three = JSON.parse(readFileSync(resolve(here, '../node_modules/three/package.json'), 'utf8'));
@@ -36,11 +36,12 @@ for (const look of LOOKS) {
     await page.screenshot({ path: file });
     const samples = await page.evaluate(() => window.__samples);
     const warnings = await page.evaluate(() => window.__warnings);
+    const perf = await page.evaluate(() => window.__perf);
     writeFileSync(resolve(outDir, `${name}.samples.json`), JSON.stringify(samples, null, 1));
     writeFileSync(resolve(outDir, `${name}.manifest.json`), JSON.stringify({
       source: 'engine', engine: `three ${three.version} + ${pkg.name} ${pkg.version}`, build: dirty ? `${sha}-dirty` : sha,
       capture: 'playwright chromium device descriptor (swiftshader WebGL2)', viewport: `${device.viewport.width}x${device.viewport.height}`,
-      captured_at: new Date().toISOString(), look, recipeWarnings: warnings, pageErrors: errors,
+      captured_at: new Date().toISOString(), look, perf: { ...perf, note: 'headless swiftshader (CPU WebGL), not a device reading' }, recipeWarnings: warnings, pageErrors: errors,
     }, null, 1));
     console.log(name, errors.length ? `ERRORS ${errors.join(' | ')}` : 'ok', warnings.length ? `warnings: ${warnings.join('; ')}` : '');
     if (errors.length) process.exitCode = 1;

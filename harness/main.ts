@@ -7,6 +7,7 @@ import { buildScene } from './scenes';
 
 const FRAMES_BEFORE_READY = 4;
 const FIXED_TIME = 1.234;
+const PERF_FRAMES = 8;
 
 const params = new URLSearchParams(location.search);
 const look = RECIPES[params.get('look') ?? 'dusk-ribbon'];
@@ -43,6 +44,34 @@ const tick = (): void => {
     const y = Math.round(((1 - p.y) / 2) * height - s.size / 2);
     return [s.name, { x, y, w: s.size, h: s.size, onScreen: x >= 0 && y >= 0 && x + s.size <= width && y + s.size <= height }];
   }));
+  out['__perf'] = measurePerf();
   out['__ready'] = true;
 };
+
+function measurePerf(): Record<string, number> {
+  const gl = renderer.getContext();
+  const px = new Uint8Array(4);
+  renderer.info.autoReset = false;
+  renderer.info.reset();
+  post.render(FIXED_TIME);
+  const calls = renderer.info.render.calls;
+  const triangles = renderer.info.render.triangles;
+  const times: number[] = [];
+  for (let i = 0; i < PERF_FRAMES; i++) {
+    const t0 = performance.now();
+    post.render(FIXED_TIME);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    times.push(performance.now() - t0);
+  }
+  times.sort((a, b) => a - b);
+  let sceneTexBytes = 0;
+  scene.traverse((o) => {
+    const map = (o as { material?: { map?: { image?: { width: number; height: number } } } }).material?.map;
+    if (map?.image) {sceneTexBytes += map.image.width * map.image.height * 4 * (4 / 3);}
+  });
+  return {
+    calls, triangles, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries,
+    sceneTexMB: sceneTexBytes / 1048576, medianMs: times[Math.floor(times.length / 2)]!, p95Ms: times[Math.floor(times.length * 0.95)]!,
+  };
+}
 tick();
