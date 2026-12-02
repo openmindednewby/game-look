@@ -68,7 +68,9 @@
     "frames:check": "node harness/check-frames.mjs",
     "prepublishOnly": "npm run build && npm run test",
     "bake": "esbuild src/bake/cli.ts --bundle --platform=node --format=esm --outfile=harness/dist/bake-cli.mjs && node harness/dist/bake-cli.mjs",
-    "bake:harness": "npm run bake -- harness/assets/painted-forest.recipes.json harness/assets"
+    "bake:harness": "npm run bake -- harness/assets/painted-forest.recipes.json harness/assets",
+    "styles:build": "esbuild harness/styles.ts --bundle --format=iife --outfile=harness/dist/styles.js",
+    "styles": "npm run styles:build && node harness/styles-capture.mjs"
   },
   "peerDependencies": {
     "three": ">=0.160.0"
