@@ -27,6 +27,7 @@ import {
   Vector3,
 } from 'three';
 import type { LookRecipe } from '../src';
+import { addP1World } from './scene-p1';
 import { applyLookRig, buildRibbonGeometry, createRibbonMaterial, createSky } from '../src/three';
 
 const ROAD_WIDTH = 6;
@@ -169,9 +170,7 @@ function shaftTexture(): CanvasTexture {
   return new CanvasTexture(c);
 }
 
-function hdr(hex: string, k: number): Color {
-  return new Color(hex).multiplyScalar(k);
-}
+const hdr = (hex: string, k: number): Color => new Color(hex).multiplyScalar(k);
 
 function addDuskProps(scene: Scene, look: LookRecipe): void {
   const layerDepths = [-110, -190, -290, -430];
@@ -228,9 +227,9 @@ function addToyProps(scene: Scene, ramp: DataTexture): void {
   scene.add(slabSide);
 }
 
-function addPaintedProps(scene: Scene, look: LookRecipe): void {
+function addPaintedProps(scene: Scene, look: LookRecipe, organic = false): void {
   const depths = [-60, -95, -140, -200];
-  look.layers.forEach((c, i) => {
+  if (!organic) look.layers.forEach((c, i) => {
     const base = 12 + i * 5;
     scene.add(ridge(c, depths[i]!, base, 14, 0.16 - i * 0.02, i + 5, 4 + i * 1.5));
     const mat = new MeshBasicMaterial({ color: c, fog: true });
@@ -246,7 +245,7 @@ function addPaintedProps(scene: Scene, look: LookRecipe): void {
   });
   const dots = softDot();
   const positions: number[] = [];
-  for (let i = 0; i < 220; i++) {
+  for (let i = 0; i < (organic ? 700 : 220); i++) {
     const z = 6 - hash(i + 1) * 90;
     positions.push(pathX('painted', z) + (hash(i + 2) - 0.5) * 22, 0.4 + hash(i + 3) * 6, z);
   }
@@ -358,9 +357,10 @@ export function buildScene(look: LookRecipe, aspect: number): Built {
   scene.add(road);
   if (style === 'dusk') {addDuskProps(scene, look);}
   if (style === 'toy') {addToyProps(scene, ramp);}
-  if (style === 'painted') {addPaintedProps(scene, look);}
-  const hazard = addHazard(scene, style, look);
-  const actor = addActor(scene, style, look, ramp);
+  const world = look.id === 'painted-glow-p1' ? addP1World(scene, look) : null;
+  if (style === 'painted') {addPaintedProps(scene, look, world !== null);}
+  const hazard = world?.hazard ?? addHazard(scene, style, look);
+  const actor = world?.actor ?? addActor(scene, style, look, ramp);
   const camera = cameraFor(style, aspect);
   const groundZ = -12;
   const gx = pathX(style, groundZ) + ROAD_WIDTH * 1.1;

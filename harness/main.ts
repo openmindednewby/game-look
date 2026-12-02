@@ -2,6 +2,7 @@ import { PCFSoftShadowMap, WebGLRenderer } from 'three';
 import { validateLook } from '../src';
 import { createPostStack } from '../src/three';
 import { RECIPES } from './recipes';
+import { addP1Foreground } from './scene-p1';
 import { buildScene } from './scenes';
 
 const FRAMES_BEFORE_READY = 4;
@@ -22,6 +23,7 @@ renderer.shadowMap.type = PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
 const { scene, camera, samples } = buildScene(look, width / height);
+if (look.id === 'painted-glow-p1') {addP1Foreground(scene, camera, width / height);}
 const post = createPostStack(renderer, scene, camera, look.post);
 post.setSize(width, height);
 out['__warnings'] = validateLook(look);

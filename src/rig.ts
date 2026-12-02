@@ -1,3 +1,4 @@
+import { validatePainterly } from './organic';
 import { hexToRgb, lightness } from './color';
 import type { LookRecipe, LookRoles } from './types';
 
@@ -53,6 +54,7 @@ export function validateLook(look: LookRecipe): string[] {
   if (look.fog.near >= look.fog.far) errors.push('fog near must be below far');
   if (look.ribbon.edgeWidth < 0 || look.ribbon.edgeWidth >= 0.5) errors.push('ribbon edgeWidth must be in [0, 0.5)');
   if (look.post.bloomThreshold < 0) errors.push('bloomThreshold must be >= 0');
+  if (look.post.painterly) errors.push(...validatePainterly(look.post.painterly));
   for (const g of roleGaps(look.roles)) {
     if (!g.ok) errors.push(`${g.from} vs ${g.to} L* gap ${g.gap.toFixed(1)} < ${MIN_ROLE_GAP}`);
   }

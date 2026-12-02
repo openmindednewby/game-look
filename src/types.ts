@@ -58,6 +58,14 @@ export interface PostLook {
   readonly contrast: number;
   readonly lift: string;
   readonly gain: string;
+  readonly painterly?: PainterlyLook;
+}
+
+export interface PainterlyLook {
+  readonly radius: number;
+  readonly warp: number;
+  readonly strokes: number;
+  readonly strokeScale: number;
 }
 
 export interface LookRoles {
