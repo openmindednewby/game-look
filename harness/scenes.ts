@@ -28,6 +28,7 @@ import {
 } from 'three';
 import type { LookRecipe } from '../src';
 import { addP1World } from './scene-p1';
+import { addR3World } from './scene-r3';
 import { applyLookRig, buildRibbonGeometry, createRibbonMaterial, createSky } from '../src/three';
 
 const ROAD_WIDTH = 6;
@@ -377,7 +378,8 @@ export function buildScene(look: LookRecipe, aspect: number, cam: CamMode = 'fra
   scene.add(road);
   if (style === 'dusk') {addDuskProps(scene, look);}
   if (style === 'toy') {addToyProps(scene, ramp);}
-  const world = look.id !== 'painted-glow-p1' ? null : cam === 'frame' ? addP1World(scene, look) : addP1World(scene, look, RUNNER_ACTOR_Z, cam === 'chase' ? CHASE_HERO_SCALE : undefined);
+  const addWorld = look.id === 'painted-glow-r3' ? addR3World : addP1World;
+  const world = !look.id.startsWith('painted-glow-') ? null : cam === 'frame' ? addWorld(scene, look) : addWorld(scene, look, RUNNER_ACTOR_Z, cam === 'chase' ? CHASE_HERO_SCALE : undefined);
   if (style === 'painted') {addPaintedProps(scene, look, world !== null);}
   const hazard = world?.hazard ?? addHazard(scene, style, look);
   const actor = world?.actor ?? addActor(scene, style, look, ramp);

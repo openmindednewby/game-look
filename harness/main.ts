@@ -3,6 +3,7 @@ import { POST_QUALITY, postTargetMB, validateLook } from '../src';
 import { createPostStack } from '../src/three';
 import { RECIPES } from './recipes';
 import { addP1Foreground } from './scene-p1';
+import { atlasReady } from './scene-r3';
 import { buildScene, type CamMode } from './scenes';
 
 const FRAMES_BEFORE_READY = 4;
@@ -15,11 +16,11 @@ const look = RECIPES[params.get('look') ?? 'dusk-ribbon'];
 const out = window as unknown as Record<string, unknown>;
 if (!look) {throw new Error(`unknown look ${params.get('look')}`);}
 const cam = (params.get('cam') ?? 'frame') as CamMode;
-const tierName = params.get('tier') === 'low' ? 'low' : 'high';
-const quality = POST_QUALITY[tierName];
+const tierName = (params.get('tier') ?? 'high') as keyof typeof POST_QUALITY;
+const quality = POST_QUALITY[tierName] ?? POST_QUALITY.high;
 const dpr = Number(params.get('dpr') ?? '1');
 const perfFrames = Number(params.get('perf') ?? '8');
-const painterlyOn = look.post.painterly !== undefined;
+const painterlyOn = look.post.painterly !== undefined && quality.paintScale > 0;
 
 const width = window.innerWidth;
 const height = window.innerHeight;
@@ -31,7 +32,7 @@ renderer.shadowMap.type = PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
 const { scene, camera, samples } = buildScene(look, width / height, cam);
-if (look.id === 'painted-glow-p1') {addP1Foreground(scene, camera, width / height, cam === 'fp' && width < height ? PORTRAIT_FP_REACH : FOREGROUND_REACH[cam]);}
+if (look.id.startsWith('painted-glow-')) {addP1Foreground(scene, camera, width / height, cam === 'fp' && width < height ? PORTRAIT_FP_REACH : FOREGROUND_REACH[cam]);}
 const post = createPostStack(renderer, scene, camera, look.post, quality);
 post.setSize(width, height);
 out['__warnings'] = validateLook(look);
@@ -89,4 +90,4 @@ function measurePerf(): Record<string, number> {
     tierMsaa: quality.msaa, tierPaintScale: quality.paintScale, dpr, medianMs: times[Math.floor(times.length / 2)]!, p95Ms: times[Math.floor(times.length * 0.95)]!,
   };
 }
-tick();
+void atlasReady.then(tick);

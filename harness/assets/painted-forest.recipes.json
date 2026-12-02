@@ -1,0 +1,33 @@
+{
+ "width": 1024,
+ "padding": 4,
+ "seed": 11,
+ "assets": [
+  { "id": "trunk-near-a", "width": 128, "height": 448, "shape": { "kind": "trunk", "seed": 1, "lean": 0.04, "bend": 0.08, "base": 0.16, "tip": 0.035, "branches": 2, "roots": 2 },
+    "paint": { "light": "#163a44", "shadow": "#03080b", "rim": "#ffd9a0", "rimDir": [0.35, 0.94], "rimWidth": 6, "rimStrength": 1.6, "outline": "#010304", "outlineWidth": 2.5, "edgeNoise": 2.5, "grain": { "scale": [3, 22], "amount": 0.7 }, "topLight": 0.3, "smooth": 6 } },
+  { "id": "trunk-near-b", "width": 128, "height": 448, "shape": { "kind": "trunk", "seed": 2, "lean": -0.06, "bend": 0.12, "base": 0.14, "tip": 0.03, "branches": 3, "roots": 2 },
+    "paint": { "light": "#163a44", "shadow": "#03080b", "rim": "#ffd9a0", "rimDir": [0.35, 0.94], "rimWidth": 6, "rimStrength": 1.6, "outline": "#010304", "outlineWidth": 2.5, "edgeNoise": 2.5, "grain": { "scale": [3, 22], "amount": 0.7 }, "topLight": 0.3, "smooth": 6 } },
+  { "id": "trunk-near-c", "width": 128, "height": 448, "shape": { "kind": "trunk", "seed": 3, "lean": 0.02, "bend": 0.16, "base": 0.18, "tip": 0.04, "branches": 1, "roots": 3 },
+    "paint": { "light": "#163a44", "shadow": "#03080b", "rim": "#ffd9a0", "rimDir": [0.35, 0.94], "rimWidth": 6, "rimStrength": 1.6, "outline": "#010304", "outlineWidth": 2.5, "edgeNoise": 2.5, "grain": { "scale": [3, 22], "amount": 0.7 }, "topLight": 0.3, "smooth": 6 } },
+  { "id": "trunk-far-a", "width": 96, "height": 320, "shape": { "kind": "trunk", "seed": 4, "lean": 0.03, "bend": 0.1, "base": 0.15, "tip": 0.03, "branches": 2, "roots": 1 },
+    "paint": { "light": "#2e747a", "shadow": "#143c45", "rim": "#9fe6d8", "rimDir": [0.35, 0.94], "rimWidth": 4, "rimStrength": 0.45, "edgeNoise": 2, "grain": { "scale": [3, 18], "amount": 0.45 }, "topLight": 0.35, "smooth": 5 } },
+  { "id": "trunk-far-b", "width": 96, "height": 320, "shape": { "kind": "trunk", "seed": 5, "lean": -0.05, "bend": 0.14, "base": 0.13, "tip": 0.03, "branches": 3, "roots": 1 },
+    "paint": { "light": "#2e747a", "shadow": "#143c45", "rim": "#9fe6d8", "rimDir": [0.35, 0.94], "rimWidth": 4, "rimStrength": 0.45, "edgeNoise": 2, "grain": { "scale": [3, 18], "amount": 0.45 }, "topLight": 0.35, "smooth": 5 } },
+  { "id": "canopy-near-a", "width": 256, "height": 192, "shape": { "kind": "canopy", "seed": 6, "lobes": 7, "squash": 0.75 },
+    "paint": { "light": "#1c5058", "shadow": "#040d10", "rim": "#ffd9a0", "rimDir": [0.35, 0.94], "rimWidth": 9, "rimStrength": 1.8, "outline": "#010304", "outlineWidth": 2, "edgeNoise": 9, "grain": { "scale": [6, 6], "amount": 0.75 }, "topLight": 0.35, "smooth": 12 } },
+  { "id": "canopy-near-b", "width": 256, "height": 192, "shape": { "kind": "canopy", "seed": 7, "lobes": 9, "squash": 0.65 },
+    "paint": { "light": "#1c5058", "shadow": "#040d10", "rim": "#ffd9a0", "rimDir": [0.35, 0.94], "rimWidth": 9, "rimStrength": 1.8, "outline": "#010304", "outlineWidth": 2, "edgeNoise": 9, "grain": { "scale": [6, 6], "amount": 0.75 }, "topLight": 0.35, "smooth": 12 } },
+  { "id": "canopy-far-a", "width": 192, "height": 128, "shape": { "kind": "canopy", "seed": 8, "lobes": 7, "squash": 0.7 },
+    "paint": { "light": "#3c8c8e", "shadow": "#1c4d56", "rim": "#c6f7e6", "rimDir": [0.35, 0.94], "rimWidth": 5, "rimStrength": 0.4, "edgeNoise": 7, "grain": { "scale": [5, 5], "amount": 0.5 }, "topLight": 0.4, "smooth": 10 } },
+  { "id": "canopy-far-b", "width": 192, "height": 128, "shape": { "kind": "canopy", "seed": 9, "lobes": 6, "squash": 0.8 },
+    "paint": { "light": "#3c8c8e", "shadow": "#1c4d56", "rim": "#c6f7e6", "rimDir": [0.35, 0.94], "rimWidth": 5, "rimStrength": 0.4, "edgeNoise": 7, "grain": { "scale": [5, 5], "amount": 0.5 }, "topLight": 0.4, "smooth": 10 } },
+  { "id": "tuft-a", "width": 128, "height": 96, "shape": { "kind": "tuft", "seed": 10, "blades": 7, "spread": 1.4, "curl": 0.5, "width": 0.035 },
+    "paint": { "light": "#226656", "shadow": "#06140f", "rim": "#ffd9a0", "rimDir": [0.35, 0.94], "rimWidth": 3, "rimStrength": 1.2, "edgeNoise": 1, "grain": { "scale": [2, 10], "amount": 0.5 }, "topLight": 0.5, "smooth": 2 } },
+  { "id": "tuft-b", "width": 128, "height": 96, "shape": { "kind": "tuft", "seed": 11, "blades": 9, "spread": 1.8, "curl": 0.7, "width": 0.03 },
+    "paint": { "light": "#226656", "shadow": "#06140f", "rim": "#ffd9a0", "rimDir": [0.35, 0.94], "rimWidth": 3, "rimStrength": 1.2, "edgeNoise": 1, "grain": { "scale": [2, 10], "amount": 0.5 }, "topLight": 0.5, "smooth": 2 } },
+  { "id": "fern", "width": 320, "height": 256, "shape": { "kind": "tuft", "seed": 12, "blades": 9, "spread": 2.3, "curl": 0.9, "width": 0.045 },
+    "paint": { "light": "#123a36", "shadow": "#020706", "rim": "#e6fff6", "rimDir": [0.35, 0.94], "rimWidth": 4, "rimStrength": 0.9, "outline": "#010304", "outlineWidth": 2, "edgeNoise": 2, "grain": { "scale": [3, 12], "amount": 0.6 }, "topLight": 0.3, "smooth": 3 } },
+  { "id": "thorns", "width": 256, "height": 176, "shape": { "kind": "fan", "seed": 13, "spikes": 11, "spread": 1.7, "width": 0.05, "body": 0.2 },
+    "paint": { "light": "#d84a56", "shadow": "#5a0d18", "rim": "#ffb09a", "rimDir": [0.35, 0.94], "rimWidth": 6, "rimStrength": 1.4, "outline": "#140407", "outlineWidth": 4, "edgeNoise": 1.5, "grain": { "scale": [5, 5], "amount": 0.4 }, "topLight": 0.25, "smooth": 4 } }
+ ]
+}

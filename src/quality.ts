@@ -16,10 +16,11 @@ const DEPTH_BYTES = 4;
 const BLOOM_LEVELS = 3;
 const BYTES_PER_MB = 1048576;
 
-/** high = desktop look (MSAA x4, full-res paint, bloom from 1/2); low = phone budget (no MSAA, half-res paint with the sharp rim restored, bloom from 1/4). */
-export const POST_QUALITY: Readonly<Record<'high' | 'low', PostQuality>> = {
+/** high = desktop look (MSAA x4, full-res paint, bloom from 1/2); low = phone budget (half-res paint, rim restored); fast = no live paint, for baked-paint art at high refresh. */
+export const POST_QUALITY: Readonly<Record<'high' | 'low' | 'fast', PostQuality>> = {
   high: { msaa: 4, sceneScale: 1, paintScale: 1, bloomStart: 1, rimKeep: 0, minScaledHeight: 0 },
   low: { msaa: 0, sceneScale: 0.75, paintScale: 0.5, bloomStart: 2, rimKeep: 1.5, minScaledHeight: 720 },
+  fast: { msaa: 0, sceneScale: 0.75, paintScale: 0, bloomStart: 2, rimKeep: 0, minScaledHeight: 720 },
 };
 
 /** Size of one pass target in pixels for a frame size and scale, never below 1x1. */
@@ -39,7 +40,7 @@ export function postTargetMB(width: number, height: number, quality: PostQuality
   const samples = Math.max(1, quality.msaa);
   const scene = px * (samples * (HALF_RGBA_BYTES + DEPTH_BYTES) + (quality.msaa > 0 ? HALF_RGBA_BYTES : 0));
   const [pw, ph] = scaledSize(width, height, quality.paintScale);
-  const paint = painterly ? pw * ph * HALF_RGBA_BYTES : 0;
+  const paint = painterly && quality.paintScale > 0 ? pw * ph * HALF_RGBA_BYTES : 0;
   let bloom = 0;
   for (let i = 0; i < BLOOM_LEVELS; i++) {
     const [bw, bh] = scaledSize(width, height, 1 / 2 ** (i + quality.bloomStart));
