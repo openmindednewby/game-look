@@ -7,7 +7,8 @@ import { buildScene, type CamMode } from './scenes';
 
 const FRAMES_BEFORE_READY = 4;
 const FIXED_TIME = 1.234;
-const RUNNER_FOREGROUND_REACH = 0.7;
+const PORTRAIT_FP_REACH = 1.3;
+const FOREGROUND_REACH: Record<CamMode, number> = { frame: 1, chase: 0.8, fp: 0.7 };
 
 const params = new URLSearchParams(location.search);
 const look = RECIPES[params.get('look') ?? 'dusk-ribbon'];
@@ -30,7 +31,7 @@ renderer.shadowMap.type = PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 
 const { scene, camera, samples } = buildScene(look, width / height, cam);
-if (look.id === 'painted-glow-p1') {addP1Foreground(scene, camera, width / height, cam === 'frame' ? 1 : RUNNER_FOREGROUND_REACH);}
+if (look.id === 'painted-glow-p1') {addP1Foreground(scene, camera, width / height, cam === 'fp' && width < height ? PORTRAIT_FP_REACH : FOREGROUND_REACH[cam]);}
 const post = createPostStack(renderer, scene, camera, look.post, quality);
 post.setSize(width, height);
 out['__warnings'] = validateLook(look);
@@ -54,6 +55,13 @@ const tick = (): void => {
   out['__ready'] = true;
 };
 
+const probe = params.get('probe');
+const renderOnce = (): void => {
+  if (probe === 'scene') {renderer.setRenderTarget(null); renderer.render(scene, camera); return;}
+  if (probe === 'post') {scene.visible = false;}
+  post.render(FIXED_TIME);
+};
+
 function measurePerf(): Record<string, number> {
   const gl = renderer.getContext();
   const px = new Uint8Array(4);
@@ -65,7 +73,7 @@ function measurePerf(): Record<string, number> {
   const times: number[] = [];
   for (let i = 0; i < perfFrames; i++) {
     const t0 = performance.now();
-    post.render(FIXED_TIME);
+    renderOnce();
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     times.push(performance.now() - t0);
   }

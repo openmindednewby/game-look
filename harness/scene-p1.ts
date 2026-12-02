@@ -17,6 +17,11 @@ const PORTRAIT_BLUR = 0.0025;
 const CANOPY_RIM = 1.1;
 const CANOPY_RIM_POWER = 6;
 const DEPTHS = [-60, -95, -140, -200];
+const FAR_LAYER = 2;
+const NEAR_RADIAL = 6;
+const FAR_RADIAL = 4;
+const BLADE_SEGMENTS = 3;
+const FAR_CLUMP_POINTS = 24;
 
 const pathX = (z: number): number => 8 * Math.sin(z * 0.03 + 0.6);
 const hdr = (hex: string, k: number): Color => new Color(hex).multiplyScalar(k);
@@ -45,8 +50,8 @@ function addForest(scene: Scene, look: LookRecipe): void {
       const top = trunk[trunk.length - 1]!;
       clumps.push({ centre: [top[0], top[1] - 1, tz], radius: 2.5 + hash1(t + 13) * 3, lobes: 4 + Math.floor(hash1(t) * 4), seed: t + i * 50, squash: 0.7 });
     }
-    scene.add(new Mesh(buildTaperedTubes(tubes, 6), createRimMaterial({ color: c, rim, rimStrength: TRUNK_RIM / (1 + i), rimPower: TRUNK_RIM_POWER, backLightDir: look.sky.sunDir })));
-    scene.add(new Mesh(buildClumps(clumps), createRimMaterial({ color: c, rim, rimStrength: CANOPY_RIM / (1 + i), rimPower: CANOPY_RIM_POWER, backLightDir: look.sky.sunDir })));
+    scene.add(new Mesh(buildTaperedTubes(tubes, i >= FAR_LAYER ? FAR_RADIAL : NEAR_RADIAL), createRimMaterial({ color: c, rim, rimStrength: TRUNK_RIM / (1 + i), rimPower: TRUNK_RIM_POWER, backLightDir: look.sky.sunDir })));
+    scene.add(new Mesh(buildClumps(clumps, i >= FAR_LAYER ? FAR_CLUMP_POINTS : undefined), createRimMaterial({ color: c, rim, rimStrength: CANOPY_RIM / (1 + i), rimPower: CANOPY_RIM_POWER, backLightDir: look.sky.sunDir })));
   });
 }
 
@@ -60,7 +65,7 @@ function addVerge(scene: Scene, look: LookRecipe): void {
       const x = pathX(z) + side * (ROAD_HALF - 0.15 + hash1(s) * 0.7);
       for (let b = 0; b < 3; b++) {
         const h = (0.25 + hash1(s * 3 + b) * 0.75) * (z > -20 ? 1.2 : 1);
-        blades.push({ path: bentPath({ origin: [x + (hash1(s + b) - 0.5) * 0.4, 0, z], height: h, bend: 0.12, lean: -side * (0.1 + hash1(s * 5 + b) * 0.5), seed: s * 7 + b, segments: 4 }), base: 0.05, tip: 0.004 });
+        blades.push({ path: bentPath({ origin: [x + (hash1(s + b) - 0.5) * 0.4, 0, z], height: h, bend: 0.12, lean: -side * (0.1 + hash1(s * 5 + b) * 0.5), seed: s * 7 + b, segments: BLADE_SEGMENTS }), base: 0.05, tip: 0.004 });
       }
       if (s % 9 === 0 && z < -6) {
         bushes.push({ centre: [x + side * (1.2 + hash1(s) * 2), 0.4, z], radius: 0.8 + hash1(s + 1) * 1.3, lobes: 5, seed: s, squash: 0.6 });

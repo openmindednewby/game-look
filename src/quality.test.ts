@@ -1,4 +1,4 @@
-import { POST_QUALITY, postTargetMB, scaledSize } from './quality';
+import { floorScale, POST_QUALITY, postTargetMB, scaledSize } from './quality';
 
 describe('postTargetMB', () => {
   it('low tier at 1280x800 needs under a third of the high tier', () => {
@@ -16,5 +16,12 @@ describe('postTargetMB', () => {
 
   it('scaledSize never returns a zero dimension', () => {
     expect(scaledSize(3, 3, 0.1)).toEqual([1, 1]);
+  });
+
+  it('keeps a reduced pass at least the floor height and never above full size', () => {
+    expect(floorScale(1477, 0.5, 720)).toBe(0.5);
+    expect(floorScale(640, 0.5, 720)).toBe(1);
+    expect(floorScale(1000, 0.5, 720)).toBeCloseTo(0.72);
+    expect(floorScale(800, 1, 0)).toBe(1);
   });
 });
