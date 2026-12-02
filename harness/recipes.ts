@@ -12,14 +12,14 @@ export const DUSK_RIBBON: LookRecipe = {
     hemiIntensity: 0.9, rim: { color: '#ffb27a', intensity: 1.2, dir: [0.3, 0.4, -1] }, shadows: false,
   },
   ribbon: {
-    core: '#ffe9c8', edge: '#ffb07a', edgeAlt: '#ffb07a', edgeWidth: 0.08, edgePeriod: 4,
-    dash: '#ffffff', dashPeriod: 6, dashDuty: 0, glow: 1.25,
+    core: '#f0c9a0', edge: '#ff9f68', edgeAlt: '#ff9f68', edgeWidth: 0.07, edgePeriod: 4,
+    dash: '#ffffff', dashPeriod: 6, dashDuty: 0, glow: 0.85,
   },
   post: {
     bloomThreshold: 1.1, bloomStrength: 0.7, exposure: 1.0, vignette: 0.38, grain: 0.035,
     saturation: 1.05, contrast: 1.06, lift: '#0a0807', gain: '#fff4ea',
   },
-  roles: { ground: '#3b2c2c', road: '#ffe9c8', hazard: '#1d1517', actor: '#00a99a' },
+  roles: { ground: '#3b2c2c', road: '#f0c9a0', hazard: '#1d1517', actor: '#00877c' },
   layers: ['#2b2226', '#4a3434', '#7a5046', '#a86c57'],
 };
 
@@ -58,14 +58,14 @@ export const PAINTED_GLOW: LookRecipe = {
     hemiIntensity: 0.6, rim: { color: '#ffd9a0', intensity: 2.2, dir: [-0.2, 0.3, -1] }, shadows: false,
   },
   ribbon: {
-    core: '#f2dfa6', edge: '#ffc56b', edgeAlt: '#ffc56b', edgeWidth: 0.12, edgePeriod: 4,
-    dash: '#ffffff', dashPeriod: 6, dashDuty: 0, glow: 1.9,
+    core: '#c9a05c', edge: '#ffbf60', edgeAlt: '#ffc56b', edgeWidth: 0.12, edgePeriod: 4,
+    dash: '#ffffff', dashPeriod: 6, dashDuty: 0, glow: 0.8,
   },
   post: {
-    bloomThreshold: 0.8, bloomStrength: 1.15, exposure: 1.08, vignette: 0.48, grain: 0.03,
+    bloomThreshold: 0.9, bloomStrength: 0.75, exposure: 0.92, vignette: 0.48, grain: 0.03,
     saturation: 1.12, contrast: 1.08, lift: '#020608', gain: '#fff6e6',
   },
-  roles: { ground: '#081217', road: '#f2dfa6', hazard: '#a02a36', actor: '#fff6e2' },
+  roles: { ground: '#081217', road: '#c9a05c', hazard: '#a02a36', actor: '#fff6e2' },
   layers: ['#050b0f', '#0c2128', '#164049', '#245f66'],
 };
 

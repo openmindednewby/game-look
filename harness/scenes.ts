@@ -84,7 +84,7 @@ function terrainHeight(style: Style, x: number, z: number): number {
   const d = Math.abs(x - pathX(style, z));
   const amp = style === 'toy' ? 0.9 : style === 'painted' ? 2.5 : 9;
   const freq = style === 'toy' ? 0.08 : 0.025;
-  return amp * fbm(x * freq, z * freq) * smooth(ROAD_WIDTH * 0.7, ROAD_WIDTH * 4, d) - 0.05;
+  return amp * fbm(x * freq, z * freq) * smooth(ROAD_WIDTH * 1.1, ROAD_WIDTH * 5, d) - 0.05;
 }
 
 function terrain(style: Style, material: Material, width: number, depth: number, centreZ: number): Mesh {
@@ -223,8 +223,8 @@ function addToyProps(scene: Scene, ramp: DataTexture): void {
     g.add(b, r);
     place(g, i + 300, 9);
   }
-  const slabSide = new Mesh(new BoxGeometry(70, 6, 200), new MeshToonMaterial({ color: '#b07a4a', gradientMap: ramp }));
-  slabSide.position.set(0, -3.1, -70);
+  const slabSide = new Mesh(new BoxGeometry(170, 6, 280), new MeshToonMaterial({ color: '#b07a4a', gradientMap: ramp }));
+  slabSide.position.set(0, -3.1, -90);
   scene.add(slabSide);
 }
 
@@ -308,7 +308,7 @@ function addActor(scene: Scene, style: Style, look: LookRecipe, ramp: DataTextur
   }
   if (style === 'painted') {
     const orb = new Mesh(new SphereGeometry(0.42, 24, 16), new MeshBasicMaterial({ color: hdr(look.roles.actor, 5), fog: false }));
-    orb.position.set(x, 1.3, ACTOR_Z);
+    orb.position.set(x, 1.6, ACTOR_Z);
     const glow = new PointLight(new Color('#ffd9a0'), 12, 24, 2);
     glow.position.copy(orb.position);
     scene.add(orb, glow);
@@ -330,8 +330,8 @@ function cameraFor(style: Style, aspect: number): PerspectiveCamera {
   const fov = style === 'toy' ? (portrait ? 44 : 30) : portrait ? 64 : 48;
   const cam = new PerspectiveCamera(fov, aspect, 0.1, 1500);
   if (style === 'toy') {
-    cam.position.set(pathX(style, -18) + (portrait ? 14 : 30), portrait ? 46 : 40, portrait ? 34 : 26);
-    cam.lookAt(pathX(style, -26), 0, -26);
+    cam.position.set(pathX(style, -18) + (portrait ? 14 : 30), portrait ? 44 : 38, portrait ? 40 : 34);
+    cam.lookAt(pathX(style, -12), 0, -12);
   } else if (style === 'painted') {
     cam.position.set(pathX(style, 10), 2.6, 10);
     cam.lookAt(pathX(style, -36), 2.4, -36);
@@ -352,8 +352,8 @@ export function buildScene(look: LookRecipe, aspect: number): Built {
   const groundMat = style === 'toy'
     ? new MeshToonMaterial({ color: look.roles.ground, gradientMap: ramp })
     : new MeshStandardMaterial({ color: look.roles.ground, flatShading: true, roughness: 1 });
-  scene.add(style === 'toy' ? terrain(style, groundMat, 70, 200, -70) : terrain(style, groundMat, 1000, 1000, -380));
-  const road = new Mesh(buildRibbonGeometry(roadPoints(style).filter((p) => style !== 'toy' || p.z > -170), ROAD_WIDTH), createRibbonMaterial(look.ribbon));
+  scene.add(style === 'toy' ? terrain(style, groundMat, 170, 280, -90) : terrain(style, groundMat, 1000, 1000, -380));
+  const road = new Mesh(buildRibbonGeometry(roadPoints(style).filter((p) => style !== 'toy' || p.z > -230), ROAD_WIDTH), createRibbonMaterial(look.ribbon));
   road.receiveShadow = true;
   scene.add(road);
   if (style === 'dusk') {addDuskProps(scene, look);}
@@ -363,7 +363,7 @@ export function buildScene(look: LookRecipe, aspect: number): Built {
   const actor = addActor(scene, style, look, ramp);
   const camera = cameraFor(style, aspect);
   const groundZ = -12;
-  const gx = pathX(style, groundZ) + ROAD_WIDTH * 1.8;
+  const gx = pathX(style, groundZ) + ROAD_WIDTH * 1.1;
   const samples: Sample[] = [
     { name: 'ground', world: new Vector3(gx, terrainHeight(style, gx, groundZ), groundZ), size: 6 },
     { name: 'road', world: new Vector3(pathX(style, groundZ) - ROAD_WIDTH * 0.2, 0.03, groundZ), size: 6 },
