@@ -66,7 +66,50 @@ export interface CustomShape extends Silhouette {
   readonly kind: 'custom';
 }
 
-export type ShapeRecipe = TrunkShape | CanopyShape | TuftShape | FanShape | CustomShape;
+/** One bone of a 2-D figure rig: length in shares of the sprite height, radii in shares of its width. */
+export interface Bone {
+  readonly id: string;
+  /** Parent bone id; it must come earlier in the list. The root bone has none. */
+  readonly parent?: string;
+  /** Where on the parent the bone starts, 0 (parent start) to 1 (parent end, the default). */
+  readonly at?: number;
+  readonly length: number;
+  readonly ra: number;
+  readonly rb: number;
+  /** Rest angle in degrees relative to the parent (root: absolute, 0 = up, positive = toward +x). */
+  readonly angle?: number;
+}
+
+/** A round mass carried by a bone (head, hand, belly), placed along it and offset in sprite space. */
+export interface BoneBlob {
+  readonly bone: string;
+  readonly at: number;
+  readonly r: number;
+  readonly off?: SpriteVec;
+}
+
+/** A skeleton whose posed bones become tapered strokes: one rig gives turnarounds, poses and run cycles. */
+export interface FigureRig {
+  readonly root: SpriteVec;
+  readonly bones: readonly Bone[];
+  readonly blobs?: readonly BoneBlob[];
+}
+
+/** Bone angles in degrees overriding the rest angles. */
+export type FigurePose = Readonly<Record<string, number>>;
+
+/** A posed figure rig as a shape; aspect is the sprite width over its height. */
+export interface FigureShape {
+  readonly kind: 'figure';
+  readonly rig: FigureRig;
+  readonly pose: FigurePose;
+  readonly aspect: number;
+  readonly flip?: boolean;
+  readonly lift?: number;
+  readonly hide?: readonly string[];
+}
+
+export type ShapeRecipe = TrunkShape | CanopyShape | TuftShape | FanShape | CustomShape | FigureShape;
 
 /** How a silhouette is painted: two-value body with grain, a rim on the lit side, an optional ink outline. */
 export interface PaintRecipe {
