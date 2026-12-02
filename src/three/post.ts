@@ -13,7 +13,7 @@ import {
   type WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
-import { POST_QUALITY, type PostQuality, scaledSize } from '../quality';
+import { floorScale, POST_QUALITY, type PostQuality, scaledSize } from '../quality';
 import type { PostLook } from '../types';
 import { createPainterlyMaterial, sizePainterly } from './painterly';
 
@@ -51,6 +51,8 @@ void main() {
 
 const COMPOSITE_FRAGMENT = `
 uniform sampler2D tScene;
+uniform sampler2D tSharp;
+uniform float rimKeep;
 uniform sampler2D tBloom0;
 uniform sampler2D tBloom1;
 uniform sampler2D tBloom2;
@@ -71,6 +73,10 @@ vec3 aces(vec3 x) {
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   vec3 hdr = texture2D(tScene, vUv).rgb;
+  if (rimKeep > 0.0) {
+    vec3 lost = max(texture2D(tSharp, vUv).rgb - hdr, vec3(0.0));
+    hdr += lost * rimKeep * smoothstep(0.01, 0.06, dot(lost, vec3(0.2126, 0.7152, 0.0722)));
+  }
   vec3 bloom = texture2D(tBloom0, vUv).rgb * 0.5 + texture2D(tBloom1, vUv).rgb * 0.3 + texture2D(tBloom2, vUv).rgb * 0.2;
   vec3 c = aces((hdr + bloom * bloomStrength) * exposure);
   c = pow(c, vec3(1.0 / 2.2));
@@ -120,7 +126,7 @@ export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: C
   const bright = quadMaterial(BRIGHT_FRAGMENT, { tInput: { value: null }, threshold: { value: look.bloomThreshold } });
   const blur = quadMaterial(BLUR_FRAGMENT, { tInput: { value: null }, direction: { value: new Vector2() }, texel: { value: new Vector2() } });
   const composite = quadMaterial(COMPOSITE_FRAGMENT, {
-    tScene: { value: null }, tBloom0: { value: null }, tBloom1: { value: null }, tBloom2: { value: null },
+    tScene: { value: null }, tSharp: { value: null }, rimKeep: { value: look.painterly ? quality.rimKeep : 0 }, tBloom0: { value: null }, tBloom1: { value: null }, tBloom2: { value: null },
     bloomStrength: { value: look.bloomStrength }, exposure: { value: look.exposure }, vignette: { value: look.vignette },
     grain: { value: look.grain }, saturation: { value: look.saturation }, contrast: { value: look.contrast },
     time: { value: 0 }, lift: { value: new Color(look.lift).convertLinearToSRGB() },
@@ -152,7 +158,8 @@ export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: C
       const ratio = renderer.getPixelRatio();
       size.set(Math.round(width * ratio), Math.round(height * ratio));
       [sceneTarget, paintTarget, ...levels, ...scratch].forEach((t) => t.dispose());
-      sceneTarget = target(size.x, size.y, quality.msaa, true);
+      const [sw, sh] = scaledSize(size.x, size.y, floorScale(size.y, quality.sceneScale, quality.minScaledHeight));
+      sceneTarget = target(sw, sh, quality.msaa, true);
       const [pw, ph] = scaledSize(size.x, size.y, quality.paintScale);
       paintTarget = target(pw, ph);
       if (painterly && look.painterly) sizePainterly(painterly, look.painterly, pw, ph);
@@ -180,6 +187,7 @@ export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: C
         blurInto(input, level, scratch[i]!);
       });
       composite.uniforms['tScene']!.value = sceneTexture;
+      composite.uniforms['tSharp']!.value = sceneTarget.texture;
       composite.uniforms['tBloom0']!.value = levels[0]!.texture;
       composite.uniforms['tBloom1']!.value = levels[1]!.texture;
       composite.uniforms['tBloom2']!.value = levels[2]!.texture;

@@ -2,6 +2,7 @@ import { ShaderMaterial, Vector2 } from 'three';
 import type { PainterlyLook } from '../types';
 
 const REFERENCE_HEIGHT = 800;
+const MAX_TAPS = 2;
 
 const PAINTERLY_VERTEX = `
 varying vec2 vUv;
@@ -10,7 +11,6 @@ void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const PAINTERLY_FRAGMENT = `
 uniform sampler2D tInput;
 uniform vec2 resolution;
-uniform float radius;
 uniform float warp;
 uniform float strokes;
 uniform float strokeScale;
@@ -29,30 +29,30 @@ void main() {
   w += 0.5 * (vec2(vn(p * 95.0 + 3.1), vn(p * 95.0 + 9.7)) - 0.5);
   vec2 uv = vUv + w * warp * 2.0 * vec2(1.0 / aspect, 1.0);
   vec2 texel = 1.0 / resolution;
-  vec3 m0 = vec3(0.0); vec3 m1 = vec3(0.0); vec3 m2 = vec3(0.0); vec3 m3 = vec3(0.0);
-  vec3 s0 = vec3(0.0); vec3 s1 = vec3(0.0); vec3 s2 = vec3(0.0); vec3 s3 = vec3(0.0);
-  for (int j = -6; j <= 6; j++) {
-    for (int i = -6; i <= 6; i++) {
-      float fi = float(i);
-      float fj = float(j);
-      if (abs(fi) > radius || abs(fj) > radius) continue;
-      vec3 c = min(texture2D(tInput, uv + vec2(fi, fj) * texel).rgb, vec3(4.0));
-      if (fi <= 0.0 && fj <= 0.0) { m0 += c; s0 += c * c; }
-      if (fi >= 0.0 && fj <= 0.0) { m1 += c; s1 += c * c; }
-      if (fi <= 0.0 && fj >= 0.0) { m2 += c; s2 += c * c; }
-      if (fi >= 0.0 && fj >= 0.0) { m3 += c; s3 += c * c; }
+  vec3 m[4];
+  vec3 q2[4];
+  for (int k = 0; k < 4; k++) {
+    vec2 sgn = vec2(k == 1 || k == 3 ? 1.0 : -1.0, k >= 2 ? 1.0 : -1.0);
+    vec3 a = vec3(0.0);
+    vec3 b = vec3(0.0);
+    for (int j = 0; j < TAPS; j++) {
+      for (int i = 0; i < TAPS; i++) {
+        vec2 o = (vec2(float(i), float(j)) * 2.0 + 0.5) * STEP * sgn;
+        vec3 c = min(texture2D(tInput, uv + o * texel).rgb, vec3(4.0));
+        a += c;
+        b += c * c;
+      }
     }
+    float n = float(TAPS * TAPS);
+    m[k] = a / n;
+    q2[k] = b / n;
   }
-  float n = (floor(radius) + 1.0) * (floor(radius) + 1.0);
-  m0 /= n; m1 /= n; m2 /= n; m3 /= n;
-  float v0 = dot(s0 / n - m0 * m0, vec3(1.0));
-  float v1 = dot(s1 / n - m1 * m1, vec3(1.0));
-  float v2 = dot(s2 / n - m2 * m2, vec3(1.0));
-  float v3 = dot(s3 / n - m3 * m3, vec3(1.0));
-  vec3 col = m0; float best = v0;
-  if (v1 < best) { best = v1; col = m1; }
-  if (v2 < best) { best = v2; col = m2; }
-  if (v3 < best) { col = m3; }
+  vec3 col = m[0];
+  float best = dot(q2[0] - m[0] * m[0], vec3(1.0));
+  for (int k = 1; k < 4; k++) {
+    float v = dot(q2[k] - m[k] * m[k], vec3(1.0));
+    if (v < best) { best = v; col = m[k]; }
+  }
   vec3 raw = texture2D(tInput, uv).rgb;
   col += max(raw - vec3(4.0), vec3(0.0));
   float ang = vn(p * 3.0) * 6.2832;
@@ -63,15 +63,22 @@ void main() {
   gl_FragColor = vec4(col, 1.0);
 }`;
 
+/** Kuwahara quadrant sampling as compile-time constants: bilinear 2x2 taps, at most MAX_TAPS per axis, spread to cover the radius. */
+function kuwaharaDefines(radius: number): Record<string, string> {
+  const taps = Math.min(MAX_TAPS, Math.ceil((radius + 1) / 2));
+  return { TAPS: String(taps), STEP: (Math.max(1, radius) / Math.max(1, taps * 2 - 1.5)).toFixed(3) };
+}
+
 /** Painterly full-screen pass: hand-drawn edge wobble, Kuwahara paint patches, directional brush-stroke texture. */
 export function createPainterlyMaterial(look: PainterlyLook): ShaderMaterial {
   return new ShaderMaterial({
     vertexShader: PAINTERLY_VERTEX,
     fragmentShader: PAINTERLY_FRAGMENT,
     uniforms: {
-      tInput: { value: null }, resolution: { value: new Vector2(1, 1) }, radius: { value: look.radius },
+      tInput: { value: null }, resolution: { value: new Vector2(1, 1) },
       warp: { value: look.warp }, strokes: { value: look.strokes }, strokeScale: { value: look.strokeScale },
     },
+    defines: kuwaharaDefines(look.radius),
     depthTest: false,
     depthWrite: false,
   });
@@ -80,5 +87,9 @@ export function createPainterlyMaterial(look: PainterlyLook): ShaderMaterial {
 /** Sets the pass resolution and scales the Kuwahara radius with frame height so both viewports paint alike. */
 export function sizePainterly(material: ShaderMaterial, look: PainterlyLook, width: number, height: number): void {
   material.uniforms['resolution']!.value.set(width, height);
-  material.uniforms['radius']!.value = Math.max(1, Math.round((look.radius * height) / REFERENCE_HEIGHT));
+  const defines = kuwaharaDefines(Math.max(1, Math.round((look.radius * height) / REFERENCE_HEIGHT)));
+  if (defines['TAPS'] !== material.defines['TAPS'] || defines['STEP'] !== material.defines['STEP']) {
+    material.defines = defines;
+    material.needsUpdate = true;
+  }
 }

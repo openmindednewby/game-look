@@ -6,6 +6,8 @@ import { chromium } from 'playwright';
 const here = dirname(fileURLToPath(import.meta.url));
 const out = resolve(process.argv[2] ?? resolve(here, 'frames', 'perf.json'));
 const FRAMES = 60;
+const ONLY_PROFILE = process.env.PERF_PROFILE;
+const ONLY_TIER = process.env.PERF_TIER;
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
 const PROFILES = [
   { name: 'phone-cpu4x', device: PHONE, cpu: 4, dpr: 1.75 },
@@ -17,12 +19,14 @@ for (const cam of ['chase', 'fp']) for (const tier of ['high', 'low']) RUNS.push
 const browser = await chromium.launch({ args: ['--ignore-gpu-blocklist', '--use-angle=d3d11', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] });
 const results = [];
 for (const prof of PROFILES) {
+  if (ONLY_PROFILE && prof.name !== ONLY_PROFILE) continue;
   for (const run of RUNS) {
+    if (ONLY_TIER && run.tier !== ONLY_TIER) continue;
     const context = await browser.newContext(prof.device);
     const page = await context.newPage();
     const cdp = await context.newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: prof.cpu });
-    await page.goto(`${pathToFileURL(resolve(here, 'index.html')).href}?look=painted-glow-p1&cam=${run.cam}&tier=${run.tier}&dpr=${prof.dpr}&perf=${FRAMES}`);
+    await page.goto(`${pathToFileURL(resolve(here, 'index.html')).href}?look=painted-glow-p1&cam=${run.cam}&tier=${run.tier}&dpr=${prof.dpr}&perf=${FRAMES}${process.env.PERF_QS ?? ''}`);
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 240000 });
     const perf = await page.evaluate(() => window.__perf);
     const gpu = await page.evaluate(() => {
