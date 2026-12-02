@@ -1,0 +1,182 @@
+import {
+  type Camera,
+  Color,
+  HalfFloatType,
+  LinearFilter,
+  Mesh,
+  OrthographicCamera,
+  PlaneGeometry,
+  type Scene,
+  ShaderMaterial,
+  type Texture,
+  Vector2,
+  type WebGLRenderer,
+  WebGLRenderTarget,
+} from 'three';
+import type { PostLook } from '../types';
+
+const BLOOM_LEVELS = 3;
+const MSAA_SAMPLES = 4;
+const BLUR_PASSES = 2;
+
+const QUAD_VERTEX = `
+varying vec2 vUv;
+void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+const BRIGHT_FRAGMENT = `
+uniform sampler2D tInput;
+uniform float threshold;
+varying vec2 vUv;
+void main() {
+  vec3 c = texture2D(tInput, vUv).rgb;
+  float l = max(c.r, max(c.g, c.b));
+  float k = smoothstep(threshold * 0.8, threshold * 1.2, l);
+  gl_FragColor = vec4(c * k, 1.0);
+}`;
+
+const BLUR_FRAGMENT = `
+uniform sampler2D tInput;
+uniform vec2 direction;
+uniform vec2 texel;
+varying vec2 vUv;
+void main() {
+  vec3 sum = texture2D(tInput, vUv).rgb * 0.227027;
+  sum += texture2D(tInput, vUv + direction * texel * 1.3846).rgb * 0.316216;
+  sum += texture2D(tInput, vUv - direction * texel * 1.3846).rgb * 0.316216;
+  sum += texture2D(tInput, vUv + direction * texel * 3.2308).rgb * 0.070270;
+  sum += texture2D(tInput, vUv - direction * texel * 3.2308).rgb * 0.070270;
+  gl_FragColor = vec4(sum, 1.0);
+}`;
+
+const COMPOSITE_FRAGMENT = `
+uniform sampler2D tScene;
+uniform sampler2D tBloom0;
+uniform sampler2D tBloom1;
+uniform sampler2D tBloom2;
+uniform float bloomStrength;
+uniform float exposure;
+uniform float vignette;
+uniform float grain;
+uniform float saturation;
+uniform float contrast;
+uniform float time;
+uniform vec3 lift;
+uniform vec3 gain;
+uniform vec2 resolution;
+varying vec2 vUv;
+vec3 aces(vec3 x) {
+  return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main() {
+  vec3 hdr = texture2D(tScene, vUv).rgb;
+  vec3 bloom = texture2D(tBloom0, vUv).rgb * 0.5 + texture2D(tBloom1, vUv).rgb * 0.3 + texture2D(tBloom2, vUv).rgb * 0.2;
+  vec3 c = aces((hdr + bloom * bloomStrength) * exposure);
+  c = pow(c, vec3(1.0 / 2.2));
+  c = lift + c * (gain - lift);
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = mix(vec3(l), c, saturation);
+  c = (c - 0.5) * contrast + 0.5;
+  vec2 q = vUv - 0.5;
+  q.x *= resolution.x / resolution.y;
+  c *= 1.0 - vignette * smoothstep(0.3, 1.0, length(q) * 1.2);
+  c += (hash(vUv * resolution + time) - 0.5) * grain;
+  c += (hash(vUv * resolution * 1.7 + 3.1) - 0.5) / 255.0;
+  gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+}`;
+
+export interface PostStack {
+  render(time: number): void;
+  setSize(width: number, height: number): void;
+  dispose(): void;
+}
+
+function target(width: number, height: number, samples = 0): WebGLRenderTarget {
+  return new WebGLRenderTarget(Math.max(1, width), Math.max(1, height), {
+    type: HalfFloatType,
+    minFilter: LinearFilter,
+    magFilter: LinearFilter,
+    samples,
+  });
+}
+
+function quadMaterial(fragmentShader: string, uniforms: Record<string, { value: unknown }>): ShaderMaterial {
+  return new ShaderMaterial({ vertexShader: QUAD_VERTEX, fragmentShader, uniforms, depthTest: false, depthWrite: false });
+}
+
+/** Creates the HDR post stack: MSAA scene target, 3-level bloom, ACES tone map, lift/gain grade, vignette, grain, dither. */
+export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: Camera, look: PostLook): PostStack {
+  const size = new Vector2(1, 1);
+  let sceneTarget = target(1, 1, MSAA_SAMPLES);
+  let levels: WebGLRenderTarget[] = [];
+  let scratch: WebGLRenderTarget[] = [];
+  const quadCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const quad = new Mesh(new PlaneGeometry(2, 2));
+  quad.frustumCulled = false;
+  const bright = quadMaterial(BRIGHT_FRAGMENT, { tInput: { value: null }, threshold: { value: look.bloomThreshold } });
+  const blur = quadMaterial(BLUR_FRAGMENT, { tInput: { value: null }, direction: { value: new Vector2() }, texel: { value: new Vector2() } });
+  const composite = quadMaterial(COMPOSITE_FRAGMENT, {
+    tScene: { value: null }, tBloom0: { value: null }, tBloom1: { value: null }, tBloom2: { value: null },
+    bloomStrength: { value: look.bloomStrength }, exposure: { value: look.exposure }, vignette: { value: look.vignette },
+    grain: { value: look.grain }, saturation: { value: look.saturation }, contrast: { value: look.contrast },
+    time: { value: 0 }, lift: { value: new Color(look.lift).convertLinearToSRGB() },
+    gain: { value: new Color(look.gain).convertLinearToSRGB() }, resolution: { value: size },
+  });
+
+  const draw = (material: ShaderMaterial, out: WebGLRenderTarget | null): void => {
+    quad.material = material;
+    renderer.setRenderTarget(out);
+    renderer.render(quad, quadCamera);
+  };
+
+  const blurInto = (source: Texture, level: WebGLRenderTarget, tmp: WebGLRenderTarget): void => {
+    blur.uniforms['texel']!.value.set(1 / level.width, 1 / level.height);
+    let input = source;
+    for (let i = 0; i < BLUR_PASSES; i++) {
+      blur.uniforms['tInput']!.value = input;
+      blur.uniforms['direction']!.value.set(1, 0);
+      draw(blur, tmp);
+      blur.uniforms['tInput']!.value = tmp.texture;
+      blur.uniforms['direction']!.value.set(0, 1);
+      draw(blur, level);
+      input = level.texture;
+    }
+  };
+
+  return {
+    setSize(width: number, height: number): void {
+      const ratio = renderer.getPixelRatio();
+      size.set(Math.round(width * ratio), Math.round(height * ratio));
+      [sceneTarget, ...levels, ...scratch].forEach((t) => t.dispose());
+      sceneTarget = target(size.x, size.y, MSAA_SAMPLES);
+      levels = [];
+      scratch = [];
+      for (let i = 0; i < BLOOM_LEVELS; i++) {
+        const divisor = 2 ** (i + 1);
+        levels.push(target(Math.round(size.x / divisor), Math.round(size.y / divisor)));
+        scratch.push(target(Math.round(size.x / divisor), Math.round(size.y / divisor)));
+      }
+    },
+    render(time: number): void {
+      renderer.setRenderTarget(sceneTarget);
+      renderer.render(scene, camera);
+      bright.uniforms['tInput']!.value = sceneTarget.texture;
+      draw(bright, levels[0]!);
+      levels.forEach((level, i) => {
+        const input = i === 0 ? level.texture : levels[i - 1]!.texture;
+        blurInto(input, level, scratch[i]!);
+      });
+      composite.uniforms['tScene']!.value = sceneTarget.texture;
+      composite.uniforms['tBloom0']!.value = levels[0]!.texture;
+      composite.uniforms['tBloom1']!.value = levels[1]!.texture;
+      composite.uniforms['tBloom2']!.value = levels[2]!.texture;
+      composite.uniforms['time']!.value = time;
+      draw(composite, null);
+    },
+    dispose(): void {
+      [sceneTarget, ...levels, ...scratch].forEach((t) => t.dispose());
+      [bright, blur, composite].forEach((m) => m.dispose());
+      quad.geometry.dispose();
+    },
+  };
+}
