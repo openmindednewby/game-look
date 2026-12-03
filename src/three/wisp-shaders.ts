@@ -69,11 +69,15 @@ void main() {
 
 export const BILLBOARD_VERTEX = `
 uniform float uSize;
+uniform float uReach;
+uniform float uFloor;
 varying vec2 vUv;
+varying float vAbove;
 void main() {
   vUv = uv;
   vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-  mv.xy += position.xy * uSize;
+  mv.xy += position.xy * uSize * uReach;
+  vAbove = (inverse(viewMatrix) * mv).y - modelMatrix[3].y + uFloor;
   gl_Position = projectionMatrix * mv;
 }`;
 
@@ -88,13 +92,16 @@ uniform float uEdgeIn;
 uniform float uEdgeWidth;
 uniform float uEdgeFalloff;
 uniform float uAdditive;
+uniform float uReach;
 varying vec2 vUv;
+varying float vAbove;
 void main() {
-  float r = length(vUv - 0.5) * 2.0;
-  float a = pow(clamp(1.0 - r, 0.0, 1.0), uFalloff) * uOpacity;
+  float r = length(vUv - 0.5) * 2.0 * uReach;
+  float lift = smoothstep(0.0, 0.6, vAbove);
+  float a = pow(clamp(1.0 - r, 0.0, 1.0), uFalloff) * uOpacity * lift;
   if (uEdgeAlpha <= 0.0) { gl_FragColor = vec4(uColor * a, a); return; }
   float rw = r * uSize * 0.5;
-  float band = uEdgeAlpha * pow(clamp(1.0 - (rw - uEdgeIn) / uEdgeWidth, 0.0, 1.0), uEdgeFalloff);
+  float band = uEdgeAlpha * pow(clamp(1.0 - (rw - uEdgeIn) / uEdgeWidth, 0.0, 1.0), uEdgeFalloff) * lift;
   float glow = a * (1.0 - band);
   gl_FragColor = vec4(uColor * glow + uEdge * band, band + glow * (1.0 - uAdditive));
 }`;
@@ -146,7 +153,7 @@ void main() {
     a = exp(-v * v * (2.0 + 10.0 * u * u)) * (0.8 + 0.2 * n);
   }
   float lanes = floor((v * 0.5 + 0.5) * 9.0);
-  float streak = mix(1.0, step(0.25 + 0.7 * u, hash(lanes + 3.0 + floor(uTime * 6.0))), uStreaks);
+  float streak = mix(1.0, smoothstep(-0.14, 0.14, hash(lanes + 3.0 + floor(uTime * 6.0)) - 0.25 - 0.7 * u), uStreaks);
   a *= pow(max(1.0 - u, 0.0), uFade) * streak * uOpacity;
   col *= 1.0 + 0.5 * exp(-v * v * 18.0) * (1.0 - u);
   gl_FragColor = vec4(col * a, a);
@@ -175,8 +182,10 @@ void main() {
 
 export const FLAT_VERTEX = `
 varying vec2 vUv;
+varying float vAbove;
 void main() {
   vUv = uv;
+  vAbove = 1.0;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
