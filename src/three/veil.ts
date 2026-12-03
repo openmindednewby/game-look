@@ -1,4 +1,5 @@
-import { BufferAttribute, BufferGeometry, Color, CustomBlending, DoubleSide, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, type Camera, Color, CustomBlending, DoubleSide, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector3 } from 'three';
+import { steadyWidths } from '../trail-width';
 
 const VERTEX = `
 attribute vec2 aUv; varying vec2 vUv;
@@ -70,11 +71,22 @@ export interface VeilLook {
   readonly body?: number;
 }
 
+/** The view a veil is drawn in: its full width changes by at most `slope` pixels per pixel along it. */
+export interface VeilScreen { readonly camera: Camera; readonly width: number; readonly height: number; readonly slope: number }
+
 export interface Veil {
   readonly mesh: Mesh<BufferGeometry, ShaderMaterial>;
-  /** Writes the path from its pinned point with a half width per share of length, turned to `eye` if given. */
-  write(points: readonly Vector3[], halfWidth: (share: number) => number, eye?: Vector3): void;
+  /** Writes the path from its pinned point with a half width per share of length, turned to `eye` if given and kept even on screen if `screen` is given. */
+  write(points: readonly Vector3[], halfWidth: (share: number) => number, eye?: Vector3, screen?: VeilScreen): void;
   setTime(time: number): void;
+}
+
+/** Half widths in world units, evened out as they land on the screen. */
+function evenOnScreen(points: readonly Vector3[], half: readonly number[], { camera, width, height, slope }: VeilScreen): number[] {
+  const seen = new Vector3();
+  const scale = points.map((p) => ((camera.projectionMatrix.elements[5] ?? 1) * height) / Math.max(0.05, -seen.copy(p).applyMatrix4(camera.matrixWorldInverse).z));
+  const flat = points.map((p) => { seen.copy(p).project(camera); return [seen.x * 0.5 * width, seen.y * 0.5 * height] as const; });
+  return steadyWidths(flat, half.map((h, i) => h * (scale[i] ?? 1)), slope).map((w, i) => w / (scale[i] ?? 1));
 }
 
 /** A light veil: one ribbon in the xy plane, pinned at its first point, made of a soft sheet with bright threads. */
@@ -97,19 +109,21 @@ export function createVeil(look: VeilLook, segments: number): Veil {
   const toEye = new Vector3();
   return {
     mesh,
-    write(points, halfWidth, eye): void {
+    write(points, halfWidth, eye, screen): void {
       if (points.length !== n) {throw new Error(`a veil of ${segments} segments needs ${n} points, got ${points.length}`);}
+      const wanted = points.map((_, i) => halfWidth(i / segments));
+      const half = screen ? evenOnScreen(points, wanted, screen) : wanted;
       points.forEach((p, i) => {
         const a = points[Math.max(0, i - 1)] ?? p;
         const b = points[Math.min(segments, i + 1)] ?? p;
         if (eye) {
-          side.subVectors(b, a).cross(toEye.subVectors(eye, p)).normalize().multiplyScalar(halfWidth(i / segments));
+          side.subVectors(b, a).cross(toEye.subVectors(eye, p)).normalize().multiplyScalar(half[i] ?? 0);
           position.setXYZ(i * 2, p.x + side.x, p.y + side.y, p.z + side.z);
           position.setXYZ(i * 2 + 1, p.x - side.x, p.y - side.y, p.z - side.z);
           return;
         }
         const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-        const w = halfWidth(i / segments) / len;
+        const w = (half[i] ?? 0) / len;
         position.setXYZ(i * 2, p.x - (b.y - a.y) * w, p.y + (b.x - a.x) * w, p.z);
         position.setXYZ(i * 2 + 1, p.x + (b.y - a.y) * w, p.y - (b.x - a.x) * w, p.z);
       });

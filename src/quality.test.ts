@@ -25,3 +25,9 @@ describe('postTargetMB', () => {
     expect(floorScale(800, 1, 0)).toBe(1);
   });
 });
+
+describe('cards tier', () => {
+  it('needs under a quarter of the high tier at 1280x800', () => {
+    expect(postTargetMB(1280, 800, POST_QUALITY.cards, false)).toBeLessThan(postTargetMB(1280, 800, POST_QUALITY.high, false) / 4);
+  });
+});
