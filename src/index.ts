@@ -5,3 +5,5 @@ export * from './organic';
 export * from './quality';
 export * from './bake';
 export * from './style';
+export * from './paint-tiles';
+export * from './tuft-math';

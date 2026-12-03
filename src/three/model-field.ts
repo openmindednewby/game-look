@@ -1,10 +1,10 @@
-import { type BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, type Material, type Matrix4, Matrix3, Vector3 } from 'three';
+import { type BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, type Material, Matrix4, Matrix3, Vector3 } from 'three';
 
 /** A model at two levels of detail; `far` may be the same geometry. */
 export interface ModelLevels { readonly near: BufferGeometry; readonly far: BufferGeometry }
 /** One copy of a model: where it is along the path in metres, its transform and an optional brightness. */
 export interface ModelPlace { readonly along: number; readonly matrix: Matrix4; readonly tint?: number }
-export interface ModelFieldLook { readonly behind: number; readonly swap: number; readonly reach: number; readonly castShadow?: boolean }
+export interface ModelFieldLook { readonly behind: number; readonly swap: number; readonly reach: number; readonly castShadow?: boolean; readonly growInShare?: number }
 
 export interface ModelField { readonly meshes: readonly InstancedMesh[]; update(along: number): void }
 
@@ -22,24 +22,32 @@ export function createModelField(model: ModelLevels, places: readonly ModelPlace
   const near = make(model.near, look.castShadow ?? true);
   const far = make(model.far, false);
   const tint = new Color();
+  const sized = new Matrix4();
+  const size = new Vector3();
   return {
     meshes: [near, far],
     update(along: number): void {
       const count = [0, 0];
       for (const p of sorted) {
         const ahead = p.along - along;
-        if (ahead < -look.behind || ahead > look.reach) {continue;}
+        if (ahead > look.reach) {break;}
+        if (ahead < -look.behind) {continue;}
         const k = ahead < look.swap ? 0 : 1;
         const mesh = k === 0 ? near : far;
-        mesh.setMatrixAt(count[k] ?? 0, p.matrix);
+        const full = look.growInShare ? Math.min(1, (look.reach - ahead) / (look.reach * look.growInShare)) : 1;
+        mesh.setMatrixAt(count[k] ?? 0, full < 1 ? sized.copy(p.matrix).scale(size.setScalar(full)) : p.matrix);
         mesh.setColorAt(count[k] ?? 0, tint.setScalar(p.tint ?? 1));
         count[k] = (count[k] ?? 0) + 1;
       }
       [near, far].forEach((mesh, k) => {
         mesh.count = count[k] ?? 0;
         mesh.visible = mesh.count > 0;
-        mesh.instanceMatrix.needsUpdate = true;
-        if (mesh.instanceColor) {mesh.instanceColor.needsUpdate = true;}
+        for (const slots of [mesh.instanceMatrix, mesh.instanceColor]) {
+          if (!slots || mesh.count === 0) {continue;}
+          slots.clearUpdateRanges();
+          slots.addUpdateRange(0, mesh.count * slots.itemSize);
+          slots.needsUpdate = true;
+        }
       });
     },
   };

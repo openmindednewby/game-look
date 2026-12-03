@@ -1,4 +1,4 @@
-import { type BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, type Matrix4, ShaderMaterial, UniformsLib, UniformsUtils, Vector3 } from 'three';
+import { type BufferGeometry, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, type Matrix4, ShaderMaterial, type Texture, UniformsLib, UniformsUtils, Vector3 } from 'three';
 import { HAZE_GLSL, type HazeUniforms } from './haze';
 
 /** Light on sculpted models: one key light with a real shadow, a sky and a ground fill, a rim from the bright sky side and one moving lamp. */
@@ -103,15 +103,30 @@ const FRAGMENT = `
 #include <lights_pars_begin>
 #include <shadowmap_pars_fragment>
 #include <shadowmask_pars_fragment>
-uniform vec3 uKey; uniform vec3 uKeyDir; uniform vec3 uSky; uniform vec3 uGround; uniform vec3 uRim; uniform vec3 uDeep; uniform float uGlow;
-uniform vec3 uLamp; uniform vec3 uLampColor; uniform float uLampReach; uniform float uHazeScale; uniform float uSelf;
+uniform vec3 uKey; uniform vec3 uKeyDir; uniform vec3 uSky; uniform vec3 uGround; uniform vec3 uRim; uniform vec3 uDeep; uniform float uGlow; uniform float uGlowShare;
+uniform vec3 uLamp; uniform vec3 uLampColor; uniform float uLampReach; uniform float uHazeScale; uniform float uSelf; uniform float uRimShare;
+#ifdef BRUSH
+uniform sampler2D uBrush; uniform vec3 uBrushShape; uniform vec3 uBrushTint;
+#endif
+#ifdef THROUGH
+uniform float uThrough;
+#endif
 varying vec3 vPaint; varying vec4 vLook; varying vec3 vWorld; varying vec3 vN;
 ${HAZE_GLSL}
 void main() {
   vec3 ray = vWorld - cameraPosition; float d = length(ray); ray /= d;
   vec3 n = normalize(vN + vec3(0.0, 1e-4, 0.0)); float open = vLook.z; float gloss = vLook.y;
+  vec3 paint = vPaint;
+  #ifdef BRUSH
+    vec2 side = abs(n.x) > abs(n.z) ? vWorld.zy : vWorld.xy; vec2 at = (n.y > 0.55 ? vWorld.xz : side) * uBrushShape.x;
+    float stroke = (texture2D(uBrush, at).r * 0.6 + texture2D(uBrush, at.yx * 3.7).r * 0.4) * 2.0 - 1.0;
+    paint *= 1.0 + stroke * uBrushShape.y; paint = mix(paint, uBrushTint * (0.4 + dot(paint, vec3(0.6))), max(-stroke, 0.0) * uBrushShape.z); gloss *= 1.0 + stroke * 0.8;
+  #endif
   float facing = dot(n, uKeyDir);
   float lit = smoothstep(-0.12, 0.8, facing);
+  #ifdef THROUGH
+    lit = max(lit, uThrough * smoothstep(0.1, 0.9, -facing));
+  #endif
   #ifdef USE_SHADOWMAP
     lit *= getShadowMask();
   #endif
@@ -119,23 +134,36 @@ void main() {
   vec3 toLamp = uLamp - vWorld; float l2 = dot(toLamp, toLamp);
   vec3 lamp = uLampColor * max(dot(n, toLamp * inversesqrt(l2 + 0.01)) * 0.6 + 0.4, 0.0) / (1.0 + l2 / (uLampReach * uLampReach) * 4.0);
   lamp = mix(lamp, min(uLampColor, vec3(3.2)) * (0.1 + 0.04 * n.y), uSelf);
-  vec3 c = vPaint * (uKey * lit * mix(0.45, 1.0, open) + fill + lamp);
+  vec3 c = paint * (uKey * lit * mix(0.45, 1.0, open) + fill + lamp);
   float graze = 1.0 - max(dot(n, -ray), 0.0);
   float edge = smoothstep(0.45, 0.95, graze) * (0.35 + 0.65 * max(dot(n, uSunDir) * 0.5 + 0.5, 0.0)) * (0.4 + 0.6 * max(n.y, 0.0));
-  c += uRim * edge * open * (vPaint * 0.7 + 0.3);
+  c += uRim * uRimShare * edge * open * (paint * 0.7 + 0.3);
   vec3 h = normalize(uKeyDir - ray);
   c += uKey * lit * gloss * gloss * 0.55 * pow(max(dot(n, h), 0.0), mix(10.0, 70.0, gloss));
-  c = mix(c, vPaint * uGlow, vLook.x * (0.72 + 0.28 * max(dot(n, -ray), 0.0)));
-  gl_FragColor = vec4(clamp(mix(c, hazeColor(ray), hazeAmount(d) * uHazeScale), 0.0, 32.0), 1.0);
+  c = mix(c, paint * uGlow * uGlowShare, vLook.x * (0.72 + 0.28 * max(dot(n, -ray), 0.0)));
+  c = mix(c, hazeColor(ray), hazeAmount(d) * uHazeScale);
+  gl_FragColor = vec4(clamp(mistOver(c, ray, d, vWorld.y), 0.0, 32.0), 1.0);
 }`;
 
+export interface BrushLook { readonly map: Texture; readonly tilesPerMetre: number; readonly strength: number; readonly tint: string; readonly leanToTint: number }
+
 /** Per-material settings: how much haze it takes, and self 1 for the thing that carries the lamp (it is lit evenly by its own light). */
-export interface ModelledOptions { readonly haze?: number; readonly self?: number; /** Own colour for covered corners, for a warm body in a cold scene. */ readonly deep?: string }
+export interface ModelledOptions { readonly haze?: number; readonly self?: number; /** Own colour for covered corners, for a warm body in a cold scene. */ readonly deep?: string;
+  readonly brush?: BrushLook;
+  readonly rimShare?: number;
+  readonly glowShare?: number;
+  readonly twoSidedWithLightThrough?: number;
+}
 
 /** Material for models baked by game-assets bake-models (painted vertex colour, glow, gloss, occlusion, sway); works on plain, instanced and skinned meshes. */
 export function createModelledMaterial(light: ModelLight, haze: HazeUniforms, options: ModelledOptions = {}): ShaderMaterial {
-  const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, lights: true, uniforms: UniformsUtils.merge([UniformsLib.lights]) });
-  Object.assign(material.uniforms, light.uniforms, haze, { uHazeScale: { value: options.haze ?? 1 }, uSelf: { value: options.self ?? 0 } }, options.deep ? { uDeep: { value: new Color(options.deep) } } : {});
+  const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, lights: true, uniforms: UniformsUtils.merge([UniformsLib.lights]), defines: { ...(options.brush ? { BRUSH: '' } : {}), ...(options.twoSidedWithLightThrough === undefined ? {} : { THROUGH: '' }) } });
+  Object.assign(material.uniforms, light.uniforms, haze, { uHazeScale: { value: options.haze ?? 1 }, uSelf: { value: options.self ?? 0 }, uRimShare: { value: options.rimShare ?? 1 }, uGlowShare: { value: options.glowShare ?? 1 } }, options.deep ? { uDeep: { value: new Color(options.deep) } } : {});
+  if (options.brush) {Object.assign(material.uniforms, { uBrush: { value: options.brush.map }, uBrushShape: { value: new Vector3(options.brush.tilesPerMetre, options.brush.strength, options.brush.leanToTint) }, uBrushTint: { value: new Color(options.brush.tint) } });}
+  if (options.twoSidedWithLightThrough !== undefined) {
+    material.side = DoubleSide;
+    material.uniforms['uThrough'] = { value: options.twoSidedWithLightThrough };
+  }
   return material;
 }
 
