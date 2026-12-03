@@ -6,9 +6,12 @@ import {
   Mesh,
   OrthographicCamera,
   PlaneGeometry,
+  RGBAFormat,
+  RGBFormat,
   type Scene,
   ShaderMaterial,
   type Texture,
+  UnsignedInt101111Type,
   Vector2,
   type WebGLRenderer,
   WebGLRenderTarget,
@@ -69,19 +72,42 @@ uniform vec3 gain;
 uniform vec2 resolution;
 uniform float rush;
 uniform vec2 rushAt;
+uniform vec2 rushKeep;
 varying vec2 vUv;
 vec3 aces(vec3 x) {
   return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+#ifdef SMOOTH
+float tone(vec3 c) { float l = dot(c, vec3(0.299, 0.587, 0.114)); return l / (1.0 + l); }
+vec3 smoothEdge(vec2 uv) {
+  vec2 px = 1.0 / resolution; vec3 m = texture2D(tScene, uv).rgb;
+  float lm = tone(m); float a = tone(texture2D(tScene, uv + vec2(-0.5, -0.5) * px).rgb); float b = tone(texture2D(tScene, uv + vec2(0.5, -0.5) * px).rgb);
+  float c = tone(texture2D(tScene, uv + vec2(-0.5, 0.5) * px).rgb); float d = tone(texture2D(tScene, uv + vec2(0.5, 0.5) * px).rgb);
+  float low = min(lm, min(min(a, b), min(c, d))); float high = max(lm, max(max(a, b), max(c, d)));
+  if (high - low < max(0.03, high * 0.16)) return m;
+  vec2 along = vec2(c + d - a - b, a + c - b - d); along = along / (min(abs(along.x), abs(along.y)) + 0.02);
+  along = clamp(along, -2.5, 2.5) * px;
+  vec3 near = 0.5 * (texture2D(tScene, uv + along * 0.17).rgb + texture2D(tScene, uv - along * 0.17).rgb);
+  vec3 wide = 0.5 * near + 0.25 * (texture2D(tScene, uv + along * 0.5).rgb + texture2D(tScene, uv - along * 0.5).rgb);
+  float l = tone(wide);
+  return l < low || l > high ? near : wide;
+}
+#endif
 void main() {
+#ifdef SMOOTH
+  vec3 hdr = smoothEdge(vUv);
+#else
   vec3 hdr = texture2D(tScene, vUv).rgb;
+#endif
   if (rush > 0.0) {
     vec2 away = vUv - rushAt;
-    float pull = rush * smoothstep(0.24, 0.7, length(away));
-    float jitter = hash(gl_FragCoord.xy);
-    for (float i = 0.0; i < 9.0; i += 1.0) { hdr += texture2D(tScene, vUv - away * pull * (i + jitter) / 9.0).rgb; }
-    hdr /= 10.0;
+    float pull = rush * smoothstep(rushKeep.x, rushKeep.y, length(away));
+    if (pull * length(away * resolution) > 0.75) {
+      float jitter = hash(gl_FragCoord.xy);
+      for (float i = 0.0; i < RUSH_TAPS; i += 1.0) { hdr += texture2D(tScene, vUv - away * pull * (i + jitter) / RUSH_TAPS).rgb; }
+      hdr /= RUSH_TAPS + 1.0;
+    }
   }
   if (rimKeep > 0.0) {
     vec3 lost = max(texture2D(tSharp, vUv).rgb - hdr, vec3(0.0));
@@ -110,9 +136,12 @@ export interface PostStack {
   dispose(): void;
 }
 
-function target(width: number, height: number, samples = 0, depthBuffer = false): WebGLRenderTarget {
+interface TargetKind { readonly samples?: number; readonly depthBuffer?: boolean; readonly packed: boolean }
+
+function target(width: number, height: number, { samples = 0, depthBuffer = false, packed }: TargetKind): WebGLRenderTarget {
   return new WebGLRenderTarget(Math.max(1, width), Math.max(1, height), {
-    type: HalfFloatType,
+    type: packed ? UnsignedInt101111Type : HalfFloatType,
+    format: packed ? RGBFormat : RGBAFormat,
     depthBuffer,
     minFilter: LinearFilter,
     magFilter: LinearFilter,
@@ -127,10 +156,11 @@ function quadMaterial(fragmentShader: string, uniforms: Record<string, { value: 
 /** Creates the HDR post stack: scene target, optional painterly pass, 3-level bloom, ACES tone map, grade, vignette, grain, dither; quality sets MSAA, paint scale and bloom start. */
 export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: Camera, look: PostLook, quality: PostQuality = POST_QUALITY.high): PostStack {
   const size = new Vector2(1, 1);
-  let sceneTarget = target(1, 1, quality.msaa, true);
+  const packed = quality.packed === true && renderer.extensions.has('EXT_color_buffer_float');
+  let sceneTarget = target(1, 1, { samples: quality.msaa, depthBuffer: true, packed });
   let levels: WebGLRenderTarget[] = [];
   let scratch: WebGLRenderTarget[] = [];
-  let paintTarget = target(1, 1);
+  let paintTarget = target(1, 1, { packed });
   const painterly = look.painterly && quality.paintScale > 0 ? createPainterlyMaterial(look.painterly) : null;
   const quadCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const quad = new Mesh(new PlaneGeometry(2, 2));
@@ -141,10 +171,11 @@ export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: C
     tScene: { value: null }, tSharp: { value: null }, rimKeep: { value: painterly ? quality.rimKeep : 0 }, tBloom0: { value: null }, tBloom1: { value: null }, tBloom2: { value: null },
     bloomStrength: { value: look.bloomStrength }, exposure: { value: look.exposure }, vignette: { value: look.vignette },
     grain: { value: look.grain }, saturation: { value: look.saturation }, contrast: { value: look.contrast },
-    rush: { value: look.rush ?? 0 }, rushAt: { value: new Vector2(...(look.rushAt ?? [0.5, 0.5])) },
+    rush: { value: look.rush ?? 0 }, rushAt: { value: new Vector2(...(look.rushAt ?? [0.5, 0.5])) }, rushKeep: { value: new Vector2(...(look.rushKeep ?? [0.24, 0.7])) },
     time: { value: 0 }, lift: { value: new Color(look.lift).convertLinearToSRGB() },
     gain: { value: new Color(look.gain).convertLinearToSRGB() }, resolution: { value: size },
   });
+  composite.defines = { RUSH_TAPS: (quality.rushTaps ?? 9).toFixed(1), ...(quality.smooth ? { SMOOTH: '' } : {}) };
 
   const draw = (material: ShaderMaterial, out: WebGLRenderTarget | null): void => {
     quad.material = material;
@@ -173,16 +204,16 @@ export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: C
       size.set(Math.round(width * ratio), Math.round(height * ratio));
       [sceneTarget, paintTarget, ...levels, ...scratch].forEach((t) => t.dispose());
       const [sw, sh] = scaledSize(size.x, size.y, floorScale(size.y, quality.sceneScale, quality.minScaledHeight));
-      sceneTarget = target(sw, sh, quality.msaa, true);
+      sceneTarget = target(sw, sh, { samples: quality.msaa, depthBuffer: true, packed });
       const [pw, ph] = scaledSize(size.x, size.y, quality.paintScale);
-      paintTarget = target(pw, ph);
+      paintTarget = target(pw, ph, { packed });
       if (painterly && look.painterly) {sizePainterly(painterly, look.painterly, pw, ph);}
       levels = [];
       scratch = [];
       for (let i = 0; i < BLOOM_LEVELS; i++) {
         const [bw, bh] = scaledSize(size.x, size.y, 1 / 2 ** (i + quality.bloomStart));
-        levels.push(target(bw, bh));
-        scratch.push(target(bw, bh));
+        levels.push(target(bw, bh, { packed }));
+        scratch.push(target(bw, bh, { packed }));
       }
     },
     render(time: number): void {

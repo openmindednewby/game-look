@@ -63,6 +63,8 @@ export interface PostLook {
   readonly rush?: number;
   /** Vanishing point of the speed blur, 0..1 from the bottom left. */
   readonly rushAt?: readonly [number, number];
+  /** Distance from that point, as a share of the frame, where the speed blur starts and where it is full. */
+  readonly rushKeep?: readonly [number, number];
 }
 
 export interface PainterlyLook {

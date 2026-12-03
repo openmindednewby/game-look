@@ -42,7 +42,7 @@ void main() { vUv = uv; vNormal2 = normal; vWorld = (modelMatrix * vec4(position
 
 const FRAGMENT = `
 uniform sampler2D uMap; uniform vec2 uRepeat; uniform vec3 uTint; uniform vec3 uSheen; uniform float uGloss; uniform float uBump;
-uniform vec3 uLight; uniform vec3 uLightColor; uniform float uGain; uniform float uRadius; uniform vec3 uShadow; uniform float uMacro;
+uniform vec3 uLight; uniform vec3 uLightColor; uniform float uGain; uniform float uRadius; uniform vec3 uShadow; uniform float uMacro; uniform float uDetail;
 varying vec2 vUv; varying vec3 vWorld; varying vec3 vNormal2;
 ${HAZE_GLSL}
 float soft(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -51,6 +51,8 @@ float soft(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.
 void main() {
   vec3 ray = vWorld - cameraPosition; float d = length(ray); ray /= d;
   vec3 t = texture2D(uMap, vUv * uRepeat).rgb;
+  float close = uDetail * (1.0 - smoothstep(4.0, 22.0, d));
+  if (close > 0.0) { t *= 1.0 + close * (soft(mat2(0.92, -0.39, 0.39, 0.92) * vWorld.xz * 8.0) * 0.45 + soft(mat2(0.8, 0.6, -0.6, 0.8) * vWorld.xz * 23.0) * 0.55 - 0.5); }
   float lum = dot(t, vec3(0.2126, 0.7152, 0.0722));
   vec3 n = normalize(vNormal2);
   if (!gl_FrontFacing) n = -n;
@@ -87,6 +89,8 @@ export interface PathGroundLook {
   readonly shadow?: number;
   /** Large light and dark patches that hide the tiling, 0..1. */
   readonly macro?: number;
+  /** Fine grain close to the eye, where the painting is stretched, 0..1. */
+  readonly detail?: number;
 }
 
 /** Painted ground that shares the cards' haze and moving light, with a sun streak and a contact shadow. */
@@ -97,7 +101,7 @@ export function createPathGroundMaterial(look: PathGroundLook): ShaderMaterial {
       ...look.haze, uMap: { value: look.map }, uRepeat: { value: look.repeat }, uTint: { value: new Color(look.tint ?? '#ffffff').multiplyScalar(look.brightness ?? 1) },
       uSheen: { value: new Color(look.sheen ?? '#000000').multiplyScalar(look.sheenStrength ?? 1) }, uGloss: { value: look.gloss ?? 24 }, uBump: { value: look.bump ?? 0 },
       uLight: look.light.position, uLightColor: look.light.color, uGain: { value: look.gain ?? 0 }, uRadius: { value: look.radius ?? 2 },
-      uShadow: { value: new Vector3().setScalar(look.shadow ?? 0) }, uMacro: { value: look.macro ?? 0 },
+      uShadow: { value: new Vector3().setScalar(look.shadow ?? 0) }, uMacro: { value: look.macro ?? 0 }, uDetail: { value: look.detail ?? 0 },
     },
   });
 }
