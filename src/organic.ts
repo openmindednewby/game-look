@@ -1,3 +1,4 @@
+import { must } from './must';
 import type { PainterlyLook, Vec3 } from './types';
 
 export type Vec2 = readonly [number, number];
@@ -49,7 +50,7 @@ export function bentPath(o: BentPathOptions): Vec3[] {
 /** Catmull-Rom through evenly spaced control values, sampled `perSpan` times per span. */
 export function splineSample(values: readonly number[], perSpan: number): number[] {
   if (values.length < 2) {return [...values];}
-  const at = (i: number): number => values[Math.min(values.length - 1, Math.max(0, i))]!;
+  const at = (i: number): number => must(values[Math.min(values.length - 1, Math.max(0, i))]);
   const out: number[] = [];
   for (let i = 0; i < values.length - 1; i++) {
     const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];

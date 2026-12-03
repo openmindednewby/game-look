@@ -1,5 +1,6 @@
 import { CanvasTexture, LinearFilter, Mesh, MeshBasicMaterial, type PerspectiveCamera, PlaneGeometry, SRGBColorSpace, Vector3 } from 'three';
 import { hash1 } from '../organic';
+import { must } from '../must';
 
 export interface ForegroundFrameOptions {
   readonly color: string;
@@ -93,7 +94,7 @@ function canvas(w: number, h: number): [HTMLCanvasElement, Ctx] {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
-  return [c, c.getContext('2d')!];
+  return [c, must(c.getContext('2d'))];
 }
 
 /** Paints a dark, blurred near-camera frame (roots, mound, side fronds) onto a canvas texture. */

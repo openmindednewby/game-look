@@ -1,5 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
 import { clumpOutline, smoothNoise1, splineSample, taper } from '../organic';
+import { must } from '../must';
 import type { Vec3 } from '../types';
 
 export interface TubeSpec {
@@ -58,9 +59,9 @@ export function buildTaperedTubes(specs: readonly TubeSpec[], radial = 6): Buffe
     const start = pos.length / 3;
     const n = s.path.length;
     for (let i = 0; i < n; i++) {
-      const p = new Vector3(...s.path[i]!);
-      const prev = new Vector3(...s.path[Math.max(0, i - 1)]!);
-      const next = new Vector3(...s.path[Math.min(n - 1, i + 1)]!);
+      const p = new Vector3(...must(s.path[i]));
+      const prev = new Vector3(...must(s.path[Math.max(0, i - 1)]));
+      const next = new Vector3(...must(s.path[Math.min(n - 1, i + 1)]));
       const [a, b] = ringFrame(next.sub(prev).normalize());
       const r = taper(i / (n - 1), s.base, s.tip, s.taperCurve ?? 1);
       for (let k = 0; k < radial; k++) {

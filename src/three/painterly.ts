@@ -1,4 +1,5 @@
 import { ShaderMaterial, Vector2 } from 'three';
+import { must } from '../must';
 import type { PainterlyLook } from '../types';
 
 const REFERENCE_HEIGHT = 800;
@@ -86,7 +87,7 @@ export function createPainterlyMaterial(look: PainterlyLook): ShaderMaterial {
 
 /** Sets the pass resolution and scales the Kuwahara radius with frame height so both viewports paint alike. */
 export function sizePainterly(material: ShaderMaterial, look: PainterlyLook, width: number, height: number): void {
-  material.uniforms['resolution']!.value.set(width, height);
+  must(material.uniforms['resolution']).value.set(width, height);
   const defines = kuwaharaDefines(Math.max(1, Math.round((look.radius * height) / REFERENCE_HEIGHT)));
   if (defines['TAPS'] !== material.defines['TAPS'] || defines['STEP'] !== material.defines['STEP']) {
     material.defines = defines;
