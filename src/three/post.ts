@@ -14,6 +14,7 @@ import {
   WebGLRenderTarget,
 } from 'three';
 import { floorScale, POST_QUALITY, type PostQuality, scaledSize } from '../quality';
+import { must } from '../must';
 import type { PostLook } from '../types';
 import { createPainterlyMaterial, sizePainterly } from './painterly';
 
@@ -140,14 +141,14 @@ export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: C
   };
 
   const blurInto = (source: Texture, level: WebGLRenderTarget, tmp: WebGLRenderTarget): void => {
-    blur.uniforms['texel']!.value.set(1 / level.width, 1 / level.height);
+    must(blur.uniforms['texel']).value.set(1 / level.width, 1 / level.height);
     let input = source;
     for (let i = 0; i < BLUR_PASSES; i++) {
-      blur.uniforms['tInput']!.value = input;
-      blur.uniforms['direction']!.value.set(1, 0);
+      must(blur.uniforms['tInput']).value = input;
+      must(blur.uniforms['direction']).value.set(1, 0);
       draw(blur, tmp);
-      blur.uniforms['tInput']!.value = tmp.texture;
-      blur.uniforms['direction']!.value.set(0, 1);
+      must(blur.uniforms['tInput']).value = tmp.texture;
+      must(blur.uniforms['direction']).value.set(0, 1);
       draw(blur, level);
       input = level.texture;
     }
@@ -176,22 +177,22 @@ export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: C
       renderer.render(scene, camera);
       let sceneTexture = sceneTarget.texture;
       if (painterly) {
-        painterly.uniforms['tInput']!.value = sceneTarget.texture;
+        must(painterly.uniforms['tInput']).value = sceneTarget.texture;
         draw(painterly, paintTarget);
         sceneTexture = paintTarget.texture;
       }
-      bright.uniforms['tInput']!.value = sceneTexture;
-      draw(bright, levels[0]!);
+      must(bright.uniforms['tInput']).value = sceneTexture;
+      draw(bright, must(levels[0]));
       levels.forEach((level, i) => {
-        const input = i === 0 ? level.texture : levels[i - 1]!.texture;
-        blurInto(input, level, scratch[i]!);
+        const input = i === 0 ? level.texture : must(levels[i - 1]).texture;
+        blurInto(input, level, must(scratch[i]));
       });
-      composite.uniforms['tScene']!.value = sceneTexture;
-      composite.uniforms['tSharp']!.value = sceneTarget.texture;
-      composite.uniforms['tBloom0']!.value = levels[0]!.texture;
-      composite.uniforms['tBloom1']!.value = levels[1]!.texture;
-      composite.uniforms['tBloom2']!.value = levels[2]!.texture;
-      composite.uniforms['time']!.value = time;
+      must(composite.uniforms['tScene']).value = sceneTexture;
+      must(composite.uniforms['tSharp']).value = sceneTarget.texture;
+      must(composite.uniforms['tBloom0']).value = must(levels[0]).texture;
+      must(composite.uniforms['tBloom1']).value = must(levels[1]).texture;
+      must(composite.uniforms['tBloom2']).value = must(levels[2]).texture;
+      must(composite.uniforms['time']).value = time;
       draw(composite, null);
     },
     dispose(): void {
