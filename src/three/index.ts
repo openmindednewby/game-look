@@ -19,3 +19,4 @@ export * from './sky-dome';
 export * from './modelled';
 export * from './model-field';
 export * from './model-rig';
+export * from './tufts';
