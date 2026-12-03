@@ -9,3 +9,6 @@ export * from './cards';
 export * from './stylekit';
 export * from './wisp';
 export * from './trail-buffer';
+export * from './lit-card';
+export * from './veil';
+export * from './trail-buffer';

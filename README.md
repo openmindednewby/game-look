@@ -18,6 +18,12 @@ Shape kinds: `trunk`, `canopy`, `tuft`, `fan`, `custom` (raw strokes and blobs).
 a rim on the side facing `rimDir`, an optional ink outline, a noisy edge. Every colour, size and seed comes from the
 recipe; the package holds no game's palette or assets.
 
+## Painted layers
+
+- `createPainter` (bake): offline brush painter on one RGBA sheet: tapered strokes, spline fills, paint inside the shape (`atop`), erase, edge light, blur. The game writes its own figures and scenery as strokes.
+- `createLitCardMaterial` + `createCardLight` (three): painted cards sharing one moving light that brings out their painted detail; optional grass parting (`bend`) and sideways motion blur (`smear`).
+- `createVeil` (three): a light trail as one ribbon pinned at its first point.
+
 ## Using game-look in another game
 
 1. Write the game's recipes as data, for example `assets/props.recipes.json`:
