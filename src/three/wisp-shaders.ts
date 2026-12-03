@@ -14,7 +14,9 @@ void main() {
   float tail = uTail + uStretch;
   p.z += back * back * tail * 2.2;
   p.xy *= mix(1.0, 0.25, clamp(back * tail * 0.9, 0.0, 1.0));
-  p.y += max(position.y, 0.0) * uFlame * (0.6 + 0.4 * sin(position.x * 9.0 + uTime * 7.0));
+  float front = max(-position.z, 0.0);
+  p.y += max(position.y, 0.0) * uFlame * (0.6 + 0.4 * sin(position.x * 9.0 + uTime * 7.0)) * (1.0 - front);
+  p.z -= front * uFlame * 0.35 * smoothstep(0.1, 0.45, position.y);
   p.xy *= 1.0 + uSquash;
   p.z *= 1.0 - uSquash * 0.5;
   float n = sin(p.x * 5.0 + uTime * 3.0) * sin(p.y * 4.0 - uTime * 2.0) * sin(p.z * 3.0 + uTime);
@@ -28,24 +30,34 @@ void main() {
 
 export const CORE_FRAGMENT = `
 uniform vec3 uCore;
+uniform vec3 uMid;
 uniform vec3 uRim;
 uniform vec3 uEye;
 uniform float uEyes;
+uniform float uEyeSize;
 uniform float uRimPower;
 uniform float uEmissive;
 uniform float uSteps;
+uniform float uSpec;
+uniform float uNotch;
 varying vec3 vN;
 varying vec3 vV;
 varying vec3 vObj;
 void main() {
-  float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), uRimPower);
+  if (uNotch > 0.0 && vObj.z > 0.05 && abs(vObj.x) < (vObj.z - 0.05) * uNotch) { discard; }
+  vec3 n = normalize(vN);
+  float f = pow(1.0 - abs(dot(n, normalize(vV))), uRimPower);
   if (uSteps > 0.5) { f = floor(f * uSteps + 0.5) / uSteps; }
-  vec3 col = mix(uCore, uRim, f) * uEmissive;
+  vec3 col = mix(uCore, uMid, smoothstep(0.0, 0.45, f));
+  col = mix(col, uRim, smoothstep(0.45, 0.95, f)) * uEmissive;
+  vec3 r = reflect(-normalize(vV), n);
+  col += uSpec * pow(max(dot(r, normalize(vec3(0.4, 0.8, 0.45))), 0.0), 24.0) * vec3(1.0);
   vec3 d = normalize(vObj);
-  float e1 = dot(d, normalize(vec3(0.34, 0.2, -0.92)));
-  float e2 = dot(d, normalize(vec3(-0.34, 0.2, -0.92)));
-  float eye = smoothstep(0.968, 0.978, max(e1, e2));
-  col = mix(col, uEye, eye * uEyes);
+  float e1 = dot(d, normalize(vec3(0.62, 0.22, -0.75)));
+  float e2 = dot(d, normalize(vec3(-0.62, 0.22, -0.75)));
+  float slit = 1.0 - smoothstep(0.0, 0.12, abs(d.y - 0.22));
+  float eye = smoothstep(uEyeSize, uEyeSize + 0.012, max(e1, e2)) * (0.35 + 0.65 * slit);
+  col = mix(col, uEye, clamp(eye * uEyes * 1.6, 0.0, 1.0));
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -81,7 +93,7 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   vec3 t = normalize((modelViewMatrix * vec4(aTangent, 0.0)).xyz);
   vec3 s = normalize(cross(t, normalize(-mv.xyz)));
-  float w = uWidth * pow(max(1.0 - aU, 0.0), uTaper);
+  float w = uWidth * (0.35 + 0.65 * pow(max(1.0 - aU, 0.0), uTaper));
   mv.xyz += s * aSide * w;
   vUv = vec2(aU, aSide);
   gl_Position = projectionMatrix * mv;
@@ -93,14 +105,16 @@ uniform vec3 uEnd;
 uniform float uOpacity;
 uniform float uStreaks;
 uniform float uFade;
+uniform float uTime;
 varying vec2 vUv;
 float hash(float x) { return fract(sin(x * 127.1) * 43758.5453); }
 void main() {
+  float core = 1.0 - smoothstep(0.0, 0.35, abs(vUv.y));
   float edge = 1.0 - pow(abs(vUv.y), 2.0);
   float lane = floor((vUv.y * 0.5 + 0.5) * 9.0);
-  float streak = mix(1.0, step(0.35 + 0.6 * vUv.x, hash(lane + 3.0)), uStreaks);
-  float a = pow(1.0 - vUv.x, uFade) * edge * streak * uOpacity;
-  vec3 col = mix(uHead, uEnd, vUv.x);
+  float streak = mix(1.0, step(0.25 + 0.7 * vUv.x, hash(lane + 3.0 + floor(uTime * 6.0))), uStreaks);
+  float a = pow(1.0 - vUv.x, uFade) * (edge * streak + core * 0.6) * uOpacity;
+  vec3 col = mix(uHead, uEnd, smoothstep(0.0, 0.7, vUv.x)) * (1.0 + core * (1.0 - vUv.x));
   gl_FragColor = vec4(col * a, a);
 }`;
 
@@ -117,9 +131,11 @@ void main() {
 export const EMBER_FRAGMENT = `
 uniform vec3 uColor;
 uniform float uOpacity;
+uniform float uDiamond;
 void main() {
-  float r = length(gl_PointCoord - 0.5) * 2.0;
-  float a = smoothstep(1.0, 0.3, r) * uOpacity;
+  vec2 q = abs(gl_PointCoord - 0.5) * 2.0;
+  float r = mix(length(q), q.x * 0.55 + q.y, uDiamond);
+  float a = mix(smoothstep(1.0, 0.3, r), step(r, 0.9), uDiamond) * uOpacity;
   gl_FragColor = vec4(uColor * a, a);
 }`;
 
@@ -134,10 +150,14 @@ export const RING_FRAGMENT = `
 uniform vec3 uColor;
 uniform float uOpacity;
 uniform float uWidth;
+uniform float uBands;
 varying vec2 vUv;
 void main() {
   float r = length(vUv - 0.5) * 2.0;
-  float band = smoothstep(uWidth, 0.0, abs(r - 0.85)) + 0.25 * smoothstep(0.85, 0.0, r) * step(r, 0.85);
+  float band = smoothstep(uWidth, 0.0, abs(r - 0.85));
+  if (uBands > 1.5) { band += 0.7 * smoothstep(uWidth, 0.0, abs(r - 0.62)); }
+  if (uBands > 2.5) { band += 0.45 * smoothstep(uWidth, 0.0, abs(r - 0.4)); }
+  band += 0.2 * smoothstep(0.85, 0.0, r) * step(r, 0.85);
   float a = band * uOpacity;
   gl_FragColor = vec4(uColor * a, a);
 }`;
