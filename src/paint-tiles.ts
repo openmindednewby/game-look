@@ -72,3 +72,41 @@ export function paintBrushTile({ pixels, strokes, lengthShare, seed }: BrushTile
   }
   return Uint8Array.from(tone, (t) => Math.round(Math.min(1, Math.max(0, t)) * BYTE));
 }
+
+export interface SprinkleTile { readonly pixels: number; readonly flowers: number; readonly blades: number; readonly seed: number }
+
+/** Paints a repeating flower bed: flower cover, petal colour, blade cover and blade tone, one per channel. */
+export function paintSprinkleTile({ pixels, flowers, blades, seed }: SprinkleTile): Uint8Array {
+  const rnd = seeded(seed);
+  const out = new Uint8Array(pixels * pixels * 4);
+  const put = (x: number, y: number, channel: number, value: number): void => {
+    const at = (((Math.floor(y) + pixels * 2) % pixels) * pixels + ((Math.floor(x) + pixels * 2) % pixels)) * 4 + channel;
+    out[at] = Math.max(out[at] ?? 0, Math.round(value * BYTE));
+  };
+  for (let b = 0; b < blades; b++) {
+    const [x, y, turn, tone] = [rnd() * pixels, rnd() * pixels, rnd() * TAU, rnd()];
+    const length = pixels * (0.02 + 0.05 * rnd());
+    for (let d = 0; d < length; d += 0.5) {
+      const [px, py] = [x + Math.cos(turn) * d, y + Math.sin(turn) * d];
+      put(px, py, 2, 1 - (0.7 * d) / length);
+      put(px, py, 3, tone);
+    }
+  }
+  for (let f = 0; f < flowers; f++) {
+    const clump = Math.floor(rnd() * 9);
+    const spread = pixels * 0.14;
+    const [x, y] = [((clump * 0.618) % 1) * pixels + (rnd() + rnd() - 1) * spread * 2, ((clump * 0.383) % 1) * pixels + (rnd() + rnd() - 1) * spread * 2];
+    const [radius, colour] = [1.2 + 1.5 * rnd(), clump % 2 ? rnd() * 0.35 : 1 - rnd() * 0.35];
+    for (let j = -4; j <= 4; j++) {
+      for (let i = -4; i <= 4; i++) {
+        const reach = radius * (0.75 + 0.25 * Math.cos(Math.atan2(j, i) * 5));
+        const a = Math.min(1, Math.max(0, reach + 0.5 - Math.hypot(i, j)));
+        if (a > 0) {
+          put(x + i, y + j, 0, a);
+          put(x + i, y + j, 1, colour);
+        }
+      }
+    }
+  }
+  return out;
+}

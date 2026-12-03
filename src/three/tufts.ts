@@ -1,5 +1,5 @@
 import { AddEquation, BufferGeometry, Color, CustomBlending, DataTexture, DoubleSide, Float32BufferAttribute, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, type Object3D, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, RedFormat, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, type Texture, type WebGLRenderer, WebGLRenderTarget } from 'three';
-import { type BrushTile, type HairFan, paintBrushTile, paintHairFan } from '../paint-tiles';
+import { type BrushTile, type HairFan, paintBrushTile, paintHairFan, paintSprinkleTile, type SprinkleTile } from '../paint-tiles';
 import type { TuftMesh } from '../tuft-math';
 import { HAZE_GLSL, type HazeUniforms } from './haze';
 
@@ -15,6 +15,13 @@ export function createHairTexture(fan: HairFan): DataTexture {
 /** The brush strokes as a repeating one-channel texture, for `createModelledMaterial`. */
 export function createBrushTexture(tile: BrushTile): DataTexture {
   const t = new DataTexture(paintBrushTile(tile), tile.pixels, tile.pixels, RedFormat);
+  Object.assign(t, { wrapS: RepeatWrapping, wrapT: RepeatWrapping, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, anisotropy: ANISOTROPY, needsUpdate: true });
+  return t;
+}
+
+/** Flowers and blades as a repeating texture, for the `sprinkle` of `createModelledMaterial`. */
+export function createSprinkleTexture(tile: SprinkleTile): DataTexture {
+  const t = new DataTexture(paintSprinkleTile(tile), tile.pixels, tile.pixels, RGBAFormat);
   Object.assign(t, { wrapS: RepeatWrapping, wrapT: RepeatWrapping, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, anisotropy: ANISOTROPY, needsUpdate: true });
   return t;
 }
@@ -42,6 +49,7 @@ export interface TuftLook {
   readonly cover: number;
   readonly hazeShare?: number;
   readonly farSideShade?: number;
+  readonly seedDot?: number;
 }
 
 const VERTEX = `
@@ -59,12 +67,12 @@ void main() {
 }`;
 
 const FRAGMENT = `
-uniform sampler2D uMap; uniform vec3 uInner; uniform vec3 uOuter; uniform vec3 uStemColor; uniform float uGlow; uniform float uBody; uniform float uHazeScale;
+uniform sampler2D uMap; uniform vec3 uInner; uniform vec3 uOuter; uniform vec3 uStemColor; uniform float uGlow; uniform float uBody; uniform float uHazeScale; uniform float uDot;
 varying vec3 vHair; varying float vShade; varying vec3 vWorld;
 ${HAZE_GLSL}
 void main() {
   float a = texture2D(uMap, vHair.xy).a; float r = length(vHair.xy - 0.5) * 2.0;
-  vec3 c = mix(uInner, uOuter, smoothstep(0.05, 0.75, r)); a = min(1.0, a + 0.5 * exp(-r * r * 60.0));
+  vec3 c = mix(uInner, uOuter, smoothstep(0.05, 0.75, r)); a = min(1.0, a + uDot * exp(-r * r * 60.0));
   if (vHair.y == 0.0) { a = 0.75 * (1.0 - abs(vHair.z)); c = mix(uInner, uStemColor, smoothstep(0.0, 0.6, vHair.x)); }
   if (a < 0.004) discard;
   vec3 ray = vWorld - cameraPosition; float d = length(ray);
@@ -79,7 +87,7 @@ export function createTuftMaterial(look: TuftLook): ShaderMaterial {
     blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
     uniforms: {
       ...look.haze, uMap: { value: look.map }, uInner: { value: new Color(look.middle) }, uOuter: { value: new Color(look.hairTip) }, uStemColor: { value: new Color(look.stem) },
-      uStem: { value: look.stemHalfWidth }, uGlow: { value: look.glow }, uBody: { value: look.cover }, uHazeScale: { value: look.hazeShare ?? 1 }, uBack: { value: look.farSideShade ?? 0.5 },
+      uStem: { value: look.stemHalfWidth }, uGlow: { value: look.glow }, uBody: { value: look.cover }, uHazeScale: { value: look.hazeShare ?? 1 }, uBack: { value: look.farSideShade ?? 0.5 }, uDot: { value: look.seedDot ?? 0.5 },
     },
   });
 }
