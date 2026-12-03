@@ -7,6 +7,7 @@ import {
   TRAIL_FRAGMENT, TRAIL_VERTEX,
 } from './wisp-shaders';
 import { createTrailBuffer } from './trail-buffer';
+import { emberSize, haloReach, seeded } from '../wisp-math';
 
 export type WispPose = 'run' | 'boost' | 'drift' | 'impact';
 export type WispShape = 'orb' | 'teardrop' | 'facet' | 'flame';
@@ -57,6 +58,7 @@ export interface WispLook {
   readonly edgeWidth?: number;
   readonly edgeFalloff?: number;
   readonly trailTaper?: number;
+  readonly emberSpread?: number;
 }
 
 export interface WispPoseSpec {
@@ -195,14 +197,6 @@ function writeTrail(g: BufferGeometry, spec: WispPoseSpec, scale: number): void 
   g.computeBoundingSphere();
 }
 
-function seeded(seed: number): () => number {
-  let s = seed;
-  return () => {
-    s = (s * 16807) % 2147483647;
-    return (s - 1) / 2147483646;
-  };
-}
-
 function writeEmbers(g: BufferGeometry, spec: WispPoseSpec, count: number, phase: number, scale: number): void {
   const pos = g.getAttribute('position') as BufferAttribute;
   const rnd = seeded(7);
@@ -220,23 +214,24 @@ function writeEmbers(g: BufferGeometry, spec: WispPoseSpec, count: number, phase
   g.computeBoundingSphere();
 }
 
-function emberGeometry(count: number): BufferGeometry {
+function emberGeometry(count: number, spread: number): BufferGeometry {
   const g = new BufferGeometry();
   const rnd = seeded(3);
   g.setAttribute('position', new BufferAttribute(new Float32Array(count * 3), 3));
-  g.setAttribute('aSize', new BufferAttribute(new Float32Array(Array.from({ length: count }, () => 0.4 + rnd() * rnd() * 1.6)), 1));
+  g.setAttribute('aSize', new BufferAttribute(new Float32Array(Array.from({ length: count }, () => emberSize(rnd() * rnd(), spread))), 1));
   return g;
 }
 
+const edgeStart = (look: WispLook): number => 0.5 * Math.max(look.bodyScale[0], look.bodyScale[1]);
+
 function glowMaterial(hex: string, opacity: number, falloff: number, look: WispLook): ShaderMaterial {
   const edgeAlpha = look.edgeAlpha ?? 0;
-  const edgeIn = 0.5 * Math.max(look.bodyScale[0], look.bodyScale[1]);
   return new ShaderMaterial({
     vertexShader: BILLBOARD_VERTEX, fragmentShader: GLOW_FRAGMENT, ...blend(look),
     ...(edgeAlpha > 0 ? { blending: NormalBlending } : {}),
     uniforms: {
-      uSize: { value: 1 }, uColor: { value: color(hex) }, uOpacity: { value: opacity }, uFalloff: { value: falloff },
-      uEdge: { value: color(look.edge ?? '#000000') }, uEdgeAlpha: { value: edgeAlpha }, uEdgeIn: { value: edgeIn },
+      uSize: { value: 1 }, uReach: { value: 1 }, uFloor: { value: WISP_HOVER }, uColor: { value: color(hex) }, uOpacity: { value: opacity }, uFalloff: { value: falloff },
+      uEdge: { value: color(look.edge ?? '#000000') }, uEdgeAlpha: { value: edgeAlpha }, uEdgeIn: { value: edgeStart(look) },
       uEdgeWidth: { value: look.edgeWidth ?? 1 }, uEdgeFalloff: { value: look.edgeFalloff ?? 1 }, uAdditive: { value: look.additive ? 1 : 0 },
     },
   });
@@ -258,14 +253,14 @@ export function createWisp(look: WispLook): Wisp {
       uOpacity: { value: look.trailOpacity }, uStreaks: { value: look.trailStreaks }, uFade: { value: 0.7 }, uTime: { value: 0 }, uMode: { value: look.trailMode },
     },
   }));
-  const embers = new Points(emberGeometry(look.embers), new ShaderMaterial({
+  const embers = new Points(emberGeometry(look.embers, look.emberSpread ?? 1), new ShaderMaterial({
     vertexShader: EMBER_VERTEX, fragmentShader: EMBER_FRAGMENT, ...blend(look),
     uniforms: { uSize: { value: look.emberSize }, uScale: { value: 1 }, uColor: { value: color(look.ember) }, uOpacity: { value: 1 },
       uDiamond: { value: look.emberDiamond } },
   }));
   const flatMaterial = (hex: string, opacity: number, frag: string): ShaderMaterial => new ShaderMaterial({
     vertexShader: FLAT_VERTEX, fragmentShader: frag, ...blend(look),
-    uniforms: { uColor: { value: color(hex) }, uOpacity: { value: opacity }, uFalloff: { value: 1.6 }, uWidth: { value: look.ringWidth },
+    uniforms: { uColor: { value: color(hex) }, uOpacity: { value: opacity }, uFalloff: { value: 1.6 }, uReach: { value: 1 }, uWidth: { value: look.ringWidth },
       uBands: { value: look.ringBands } },
   });
   const pool = new Mesh(new PlaneGeometry(1, 1), flatMaterial(look.pool, look.poolOpacity, GLOW_FRAGMENT));
@@ -295,7 +290,9 @@ export function createWisp(look: WispLook): Wisp {
       body.rotation.set(spec.pitch, -spec.lean * 0.6, spec.lean);
       trail.rotation.set(spec.pitch, 0, 0);
       const flash = spec.ring === 'contact' ? 1 + 1.4 * (1 - phase) : 1;
-      setUniform(halo.material as ShaderMaterial, 'uSize', 2.6 * spec.halo * flash);
+      const haloSize = 2.6 * spec.halo * flash;
+      setUniform(halo.material as ShaderMaterial, 'uSize', haloSize);
+      setUniform(halo.material as ShaderMaterial, 'uReach', haloReach(haloSize, edgeStart(look), (look.edgeAlpha ?? 0) > 0 ? look.edgeWidth ?? 1 : 0));
       pool.scale.setScalar(3.2 * spec.light);
       light.intensity = look.lightIntensity * spec.light * flash;
       writeTrail(trail.geometry, spec, look.trailScale);
