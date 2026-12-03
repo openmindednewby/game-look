@@ -16,3 +16,6 @@ export * from './haze';
 export * from './path-cards';
 export * from './path-ground';
 export * from './sky-dome';
+export * from './modelled';
+export * from './model-field';
+export * from './model-rig';
