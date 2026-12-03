@@ -10,7 +10,7 @@ export interface TuftBall {
   readonly fan: number;
   readonly cup: number;
   readonly sides: number;
-  readonly bite?: { readonly toward: Vec; readonly cos: number };
+  readonly bite?: { readonly toward: Vec; readonly cos: number; readonly ragged?: number };
   readonly seed: number;
 }
 
@@ -52,7 +52,7 @@ export function tuftBall(ball: TuftBall): TuftMesh {
     const dir: Vec = [Math.cos(GOLDEN * i) * Math.sin(phi), Math.cos(phi), Math.sin(GOLDEN * i) * Math.sin(phi)];
     const size = 0.9 + 0.2 * rnd();
     const [spin, shade] = [rnd() * 6, 0.75 + 0.4 * rnd()];
-    if (bite && ball.bite && dir[0] * bite[0] + dir[1] * bite[1] + dir[2] * bite[2] > ball.bite.cos) {continue;}
+    if (bite && ball.bite && dir[0] * bite[0] + dir[1] * bite[1] + dir[2] * bite[2] > ball.bite.cos + (ball.bite.ragged ? ball.bite.ragged * (rnd() - 0.35) : 0)) {continue;}
     const start = ball.radius * ball.coreShare;
     addTuft(mesh, { from: [dir[0] * start, dir[1] * start, dir[2] * start], dir, stem: ball.radius * (0.86 + 0.06 * rnd()) - start, fan: ball.fan * size, cup: ball.cup, sides: ball.sides, spin, shade });
   }

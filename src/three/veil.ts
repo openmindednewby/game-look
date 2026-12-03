@@ -6,7 +6,7 @@ attribute vec2 aUv; varying vec2 vUv;
 void main() { vUv = aUv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
 const FRAGMENT = `
-uniform vec3 uHead; uniform vec3 uEnd; uniform float uTime; uniform float uOpacity; uniform float uStrands; uniform float uSolid; uniform float uBody;
+uniform vec3 uHead; uniform vec3 uEnd; uniform float uTime; uniform float uOpacity; uniform float uStrands; uniform float uSolid; uniform float uBody; uniform float uTurned;
 varying vec2 vUv;
 float strand(float v, float u, float i) {
   float lane = (fract(i * 0.618) * 2.0 - 1.0) * 0.72;
@@ -30,7 +30,7 @@ void main() {
   if (uSolid > 0.5) { gl_FragColor = vec4(1.0); return; }
   float edge = 1.0 - smoothstep(0.35, 1.0, abs(v));
   float fade = pow(1.0 - u, 1.3);
-  vec3 c = mix(uHead, uEnd, smoothstep(0.0, 0.75, u));
+  vec3 c = mix(uHead, uEnd, smoothstep(0.0, uTurned, u));
 #if WEAVE == 1
   float s = 0.0;
   for (float i = 1.0; i < 12.0; i += 1.0) { if (i > uStrands) break; s += bolt(v, u, i); }
@@ -69,6 +69,7 @@ export interface VeilLook {
   readonly strands: number;
   /** Share of the sheet that covers what is behind it, so it also reads on a bright ground; 0 is pure light. */
   readonly body?: number;
+  readonly endColorAt?: number;
 }
 
 /** The view a veil is drawn in: its full width changes by at most `slope` pixels per pixel along it. */
@@ -101,7 +102,7 @@ export function createVeil(look: VeilLook, segments: number): Veil {
   const material = new ShaderMaterial({
     vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
     defines: { WEAVE: WEAVES.indexOf(look.weave ?? 'silk') },
-    uniforms: { uHead: { value: new Color(look.head) }, uEnd: { value: new Color(look.end) }, uTime: time, uOpacity: { value: look.opacity }, uStrands: { value: look.strands }, uSolid: { value: 0 }, uBody: { value: look.body ?? 0 } },
+    uniforms: { uHead: { value: new Color(look.head) }, uEnd: { value: new Color(look.end) }, uTime: time, uOpacity: { value: look.opacity }, uStrands: { value: look.strands }, uSolid: { value: 0 }, uBody: { value: look.body ?? 0 }, uTurned: { value: look.endColorAt ?? 0.75 } },
   });
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;

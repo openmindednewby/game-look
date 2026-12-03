@@ -1,4 +1,4 @@
-import { type BufferGeometry, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, type Matrix4, ShaderMaterial, type Texture, UniformsLib, UniformsUtils, Vector3 } from 'three';
+import { type BufferGeometry, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, type Matrix4, ShaderMaterial, type Texture, UniformsLib, UniformsUtils, Vector3, Vector4 } from 'three';
 import { HAZE_GLSL, type HazeUniforms } from './haze';
 
 /** Light on sculpted models: one key light with a real shadow, a sky and a ground fill, a rim from the bright sky side and one moving lamp. */
@@ -25,10 +25,13 @@ export interface ModelLight {
   readonly uniforms: Readonly<Record<string, { value: unknown }>>;
   /** Moves the shadow box and the lamp; centre is snapped to shadow texels so edges do not crawl. */
   follow(centre: Vector3, lamp: Vector3, lampStrength: number): void;
+  /** Bends swaying models away from something rushing past at `at` along `forward`; strength 0 is calm air. */
+  wake(at: Vector3, forward: Vector3, strength: number): void;
 }
 
 /** Size of the shadow box in metres and its map in pixels. */
-export interface ShadowBox { readonly half: number; readonly depth: number; readonly pixels: number; readonly softness?: number }
+export interface ShadowBox { readonly half: number; readonly depth: number; readonly pixels: number; readonly softness?: number;
+  readonly wake?: { readonly ahead: number; readonly behind: number; readonly reach: number } }
 
 /** Creates the key light and the uniforms every modelled material of a scene shares. Add `sun` and `sun.target` to the scene. */
 export function createModelLight(look: ModelLightLook, box: ShadowBox): ModelLight {
@@ -44,6 +47,7 @@ export function createModelLight(look: ModelLightLook, box: ShadowBox): ModelLig
     uKey: { value: new Color(look.key).multiplyScalar(look.keyStrength) }, uKeyDir: { value: toward }, uSky: { value: new Color(look.sky).multiplyScalar(look.fill) },
     uGround: { value: new Color(look.ground).multiplyScalar(look.fill) }, uRim: { value: new Color(look.rim).multiplyScalar(look.rimStrength) }, uDeep: { value: new Color(look.deep) },
     uGlow: { value: look.glow }, uLamp: { value: new Vector3() }, uLampColor: { value: new Color() }, uLampReach: { value: look.lampReach }, uTime: { value: 0 }, uWind: { value: 0 },
+    uWakeAt: { value: new Vector4(0, 0, 0, 0) }, uWakeShape: { value: new Vector3(box.wake?.ahead ?? 4, box.wake?.behind ?? 10, box.wake?.reach ?? 7) }, uWakePower: { value: 0 },
   };
   const lampColor = new Color(look.lamp);
   const right = new Vector3().crossVectors(new Vector3(0, 1, 0), toward).normalize();
@@ -59,6 +63,11 @@ export function createModelLight(look: ModelLightLook, box: ShadowBox): ModelLig
       uniforms.uLamp.value.copy(lamp);
       uniforms.uLampColor.value.copy(lampColor).multiplyScalar(lampStrength);
     },
+    wake(at: Vector3, forward: Vector3, strength: number): void {
+      const l = Math.hypot(forward.x, forward.z) || 1;
+      uniforms.uWakeAt.value.set(at.x, at.z, forward.x / l, forward.z / l);
+      uniforms.uWakePower.value = strength;
+    },
   };
 }
 
@@ -67,7 +76,7 @@ const VERTEX = `
 #include <skinning_pars_vertex>
 #include <shadowmap_pars_vertex>
 attribute vec4 paint; attribute vec2 glowGloss; attribute vec2 air;
-uniform float uTime; uniform float uWind;
+uniform float uTime; uniform float uWind; uniform vec4 uWakeAt; uniform vec3 uWakeShape; uniform float uWakePower;
 varying vec3 vPaint; varying vec4 vLook; varying vec3 vWorld; varying vec3 vN;
 void main() {
   #include <beginnormal_vertex>
@@ -80,6 +89,12 @@ void main() {
     vec2 at = instanceMatrix[3].xz;
     float gust = sin(uTime * 1.7 + at.x * 0.35 + at.y * 0.22) + 0.4 * sin(uTime * 4.1 + at.x * 1.3);
     transformed.xz += air.y * uWind * gust * vec2(0.8, 0.45);
+    if (uWakePower > 0.0) {
+      vec2 rel = at - uWakeAt.xy; float ahead = dot(rel, uWakeAt.zw); vec2 off = rel - uWakeAt.zw * ahead; float side = length(off);
+      float push = uWakePower * air.y * smoothstep(uWakeShape.z, 0.3 * uWakeShape.z, side) * (ahead > 0.0 ? smoothstep(uWakeShape.x, 0.0, ahead) : exp(ahead / uWakeShape.y));
+      vec2 lean = (off / max(side, 0.1) * 0.75 + uWakeAt.zw * 0.55) * (1.0 + 0.25 * sin(uTime * 24.0 + at.x * 3.1 + at.y * 2.3));
+      transformed += vec3(lean.x, -0.4, lean.y) * push * mat3(instanceMatrix) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);
+    }
   #endif
   #include <project_vertex>
   #include <worldpos_vertex>
@@ -111,6 +126,12 @@ uniform sampler2D uBrush; uniform vec3 uBrushShape; uniform vec3 uBrushTint;
 #ifdef THROUGH
 uniform float uThrough;
 #endif
+#ifdef GLOW_NEAR
+uniform vec3 uGlowNear;
+#endif
+#ifdef SPRINKLE
+uniform sampler2D uSprinkle; uniform vec3 uSprinkleShape; uniform vec3 uPetalA; uniform vec3 uPetalB; uniform vec3 uBlade;
+#endif
 varying vec3 vPaint; varying vec4 vLook; varying vec3 vWorld; varying vec3 vN;
 ${HAZE_GLSL}
 void main() {
@@ -119,8 +140,17 @@ void main() {
   vec3 paint = vPaint;
   #ifdef BRUSH
     vec2 side = abs(n.x) > abs(n.z) ? vWorld.zy : vWorld.xy; vec2 at = (n.y > 0.55 ? vWorld.xz : side) * uBrushShape.x;
+    
+    #ifdef SPRINKLE
+    float stroke = texture2D(uBrush, at).r * 2.0 - 1.0;
+    #else
     float stroke = (texture2D(uBrush, at).r * 0.6 + texture2D(uBrush, at.yx * 3.7).r * 0.4) * 2.0 - 1.0;
+    #endif
+   
     paint *= 1.0 + stroke * uBrushShape.y; paint = mix(paint, uBrushTint * (0.4 + dot(paint, vec3(0.6))), max(-stroke, 0.0) * uBrushShape.z); gloss *= 1.0 + stroke * 0.8;
+  #endif
+  #ifdef SPRINKLE
+    vec4 bed = texture2D(uSprinkle, vWorld.xz * uSprinkleShape.x, -0.8); paint = mix(paint, uBlade * (0.5 + bed.a), bed.b * uSprinkleShape.z);
   #endif
   float facing = dot(n, uKeyDir);
   float lit = smoothstep(-0.12, 0.8, facing);
@@ -140,10 +170,19 @@ void main() {
   c += uRim * uRimShare * edge * open * (paint * 0.7 + 0.3);
   vec3 h = normalize(uKeyDir - ray);
   c += uKey * lit * gloss * gloss * 0.55 * pow(max(dot(n, h), 0.0), mix(10.0, 70.0, gloss));
-  c = mix(c, paint * uGlow * uGlowShare, vLook.x * (0.72 + 0.28 * max(dot(n, -ray), 0.0)));
+  float awake = 1.0;
+  #ifdef GLOW_NEAR
+    awake = mix(uGlowNear.x, uGlowNear.y, exp(-dot(toLamp.xz, toLamp.xz) / (uGlowNear.z * uGlowNear.z)));
+  #endif
+  c = mix(c, paint * uGlow * uGlowShare * max(awake, 1.0), vLook.x * min(awake, 1.0) * (0.72 + 0.28 * max(dot(n, -ray), 0.0)));
+  #ifdef SPRINKLE
+    c = mix(c, mix(uPetalA, uPetalB, bed.g) * uSprinkleShape.y, bed.r);
+  #endif
   c = mix(c, hazeColor(ray), hazeAmount(d) * uHazeScale);
   gl_FragColor = vec4(clamp(mistOver(c, ray, d, vWorld.y), 0.0, 32.0), 1.0);
 }`;
+
+export interface SprinkleLook { readonly map: Texture; readonly tilesPerMetre: number; readonly petals: readonly [string, string]; readonly glow: number; readonly blade: string; readonly bladeShare: number }
 
 export interface BrushLook { readonly map: Texture; readonly tilesPerMetre: number; readonly strength: number; readonly tint: string; readonly leanToTint: number }
 
@@ -152,14 +191,21 @@ export interface ModelledOptions { readonly haze?: number; readonly self?: numbe
   readonly brush?: BrushLook;
   readonly rimShare?: number;
   readonly glowShare?: number;
+  readonly glowNearLamp?: { readonly far: number; readonly near: number; readonly reach: number };
+  readonly sprinkle?: SprinkleLook;
   readonly twoSidedWithLightThrough?: number;
 }
 
 /** Material for models baked by game-assets bake-models (painted vertex colour, glow, gloss, occlusion, sway); works on plain, instanced and skinned meshes. */
 export function createModelledMaterial(light: ModelLight, haze: HazeUniforms, options: ModelledOptions = {}): ShaderMaterial {
-  const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, lights: true, uniforms: UniformsUtils.merge([UniformsLib.lights]), defines: { ...(options.brush ? { BRUSH: '' } : {}), ...(options.twoSidedWithLightThrough === undefined ? {} : { THROUGH: '' }) } });
+  const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, lights: true, uniforms: UniformsUtils.merge([UniformsLib.lights]), defines: { ...(options.brush ? { BRUSH: '' } : {}), ...(options.glowNearLamp ? { GLOW_NEAR: '' } : {}), ...(options.sprinkle ? { SPRINKLE: '' } : {}), ...(options.twoSidedWithLightThrough === undefined ? {} : { THROUGH: '' }) } });
   Object.assign(material.uniforms, light.uniforms, haze, { uHazeScale: { value: options.haze ?? 1 }, uSelf: { value: options.self ?? 0 }, uRimShare: { value: options.rimShare ?? 1 }, uGlowShare: { value: options.glowShare ?? 1 } }, options.deep ? { uDeep: { value: new Color(options.deep) } } : {});
   if (options.brush) {Object.assign(material.uniforms, { uBrush: { value: options.brush.map }, uBrushShape: { value: new Vector3(options.brush.tilesPerMetre, options.brush.strength, options.brush.leanToTint) }, uBrushTint: { value: new Color(options.brush.tint) } });}
+  if (options.glowNearLamp) {material.uniforms['uGlowNear'] = { value: new Vector3(options.glowNearLamp.far, options.glowNearLamp.near, options.glowNearLamp.reach) };}
+  if (options.sprinkle) {
+    const { map, tilesPerMetre, petals, glow, blade, bladeShare } = options.sprinkle;
+    Object.assign(material.uniforms, { uSprinkle: { value: map }, uSprinkleShape: { value: new Vector3(tilesPerMetre, glow, bladeShare) }, uPetalA: { value: new Color(petals[0]) }, uPetalB: { value: new Color(petals[1]) }, uBlade: { value: new Color(blade) } });
+  }
   if (options.twoSidedWithLightThrough !== undefined) {
     material.side = DoubleSide;
     material.uniforms['uThrough'] = { value: options.twoSidedWithLightThrough };

@@ -1,12 +1,12 @@
-import { type BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, type Material, Matrix4, Matrix3, Vector3 } from 'three';
+import { type BufferGeometry, Color, Float32BufferAttribute, type Frustum, InstancedMesh, type Material, Matrix4, Matrix3, Sphere, Vector3 } from 'three';
 
 /** A model at two levels of detail; `far` may be the same geometry. */
 export interface ModelLevels { readonly near: BufferGeometry; readonly far: BufferGeometry }
 /** One copy of a model: where it is along the path in metres, its transform and an optional brightness. */
 export interface ModelPlace { readonly along: number; readonly matrix: Matrix4; readonly tint?: number }
-export interface ModelFieldLook { readonly behind: number; readonly swap: number; readonly reach: number; readonly castShadow?: boolean; readonly growInShare?: number }
+export interface ModelFieldLook { readonly behind: number; readonly swap: number; readonly reach: number; readonly castShadow?: boolean; readonly growInShare?: number; readonly viewMargin?: number }
 
-export interface ModelField { readonly meshes: readonly InstancedMesh[]; update(along: number): void }
+export interface ModelField { readonly meshes: readonly InstancedMesh[]; /** Places the copies in reach; with `view`, only those it can see. */ update(along: number, view?: Frustum): void }
 
 /** Many copies of one model along a path in two draws: detailed ones near the player, light ones up to `reach`. */
 export function createModelField(model: ModelLevels, places: readonly ModelPlace[], material: Material, look: ModelFieldLook): ModelField {
@@ -24,14 +24,20 @@ export function createModelField(model: ModelLevels, places: readonly ModelPlace
   const tint = new Color();
   const sized = new Matrix4();
   const size = new Vector3();
+  model.near.computeBoundingSphere();
+  const balls = sorted.map((p) => {
+    const ball = (model.near.boundingSphere ?? new Sphere()).clone().applyMatrix4(p.matrix);
+    ball.radius += look.viewMargin ?? 0;
+    return { p, ball };
+  });
   return {
     meshes: [near, far],
-    update(along: number): void {
+    update(along: number, view?: Frustum): void {
       const count = [0, 0];
-      for (const p of sorted) {
+      for (const { p, ball } of balls) {
         const ahead = p.along - along;
         if (ahead > look.reach) {break;}
-        if (ahead < -look.behind) {continue;}
+        if (ahead < -look.behind || (view && !view.intersectsSphere(ball))) {continue;}
         const k = ahead < look.swap ? 0 : 1;
         const mesh = k === 0 ? near : far;
         const full = look.growInShare ? Math.min(1, (look.reach - ahead) / (look.reach * look.growInShare)) : 1;
