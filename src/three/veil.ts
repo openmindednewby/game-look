@@ -14,20 +14,53 @@ float strand(float v, float u, float i) {
   float x = (v - c) / w;
   return exp(-x * x) * smoothstep(1.0, 0.25 + 0.5 * fract(i * 0.71), u);
 }
+float cell(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float soft(vec2 p) { vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cell(i), cell(i + vec2(1.0, 0.0)), f.x), mix(cell(i + vec2(0.0, 1.0)), cell(i + 1.0), f.x), f.y); }
+float cloud(vec2 p) { return soft(p) * 0.55 + soft(p * 2.1 + 7.0) * 0.3 + soft(p * 4.3 + 3.0) * 0.15; }
+float bolt(float v, float u, float i) {
+  float beat = floor(uTime * 11.0 + i * 0.37); float k = u * (9.0 + 3.0 * i); float n = floor(k);
+  float c = mix(cell(vec2(n, beat + i * 7.0)), cell(vec2(n + 1.0, beat + i * 7.0)), k - n) * 2.0 - 1.0;
+  float x = abs(v - c * 0.78 * smoothstep(0.0, 0.12, u));
+  return (exp(-x * x * 900.0) * 1.8 + exp(-x * 9.0) * 0.28) * smoothstep(1.0, 0.45, u);
+}
+vec3 band(float h) { return clamp(abs(fract(h + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
 void main() {
   float u = vUv.x; float v = vUv.y;
   if (uSolid > 0.5) { gl_FragColor = vec4(1.0); return; }
   float edge = 1.0 - smoothstep(0.35, 1.0, abs(v));
+  float fade = pow(1.0 - u, 1.3);
+  vec3 c = mix(uHead, uEnd, smoothstep(0.0, 0.75, u));
+#if WEAVE == 1
+  float s = 0.0;
+  for (float i = 1.0; i < 12.0; i += 1.0) { if (i > uStrands) break; s += bolt(v, u, i); }
+  float paint = edge * fade * uBody * 0.6;
+  gl_FragColor = vec4((c * (s + 0.16 * edge) + vec3(0.5) * max(s - 1.2, 0.0)) * fade * uOpacity + c * 0.5 * paint, paint);
+#elif WEAVE == 2
+  float n = cloud(vec2(u * 9.0 - uTime * 2.2, v * 1.3 + 3.0)); float fine = cloud(vec2(u * 24.0 - uTime * 3.4, v * 3.4));
+  float puff = n * 0.7 + fine * 0.3 + 0.62 * (1.0 - pow(abs(v), 1.6)) - 0.3 * u;
+  float paint = smoothstep(0.42, 0.95, puff) * smoothstep(1.0, 0.45, u) * uBody * smoothstep(1.0, 0.75, abs(v));
+  float hot = smoothstep(0.6, 0.74, fine) * pow(1.0 - u, 1.6) * edge;
+  gl_FragColor = vec4(uEnd * (0.35 + 1.1 * n + 0.35 * fine) * paint + uHead * (hot * 1.1 + 0.7 * pow(1.0 - u, 12.0) * edge) * uOpacity, paint);
+#elif WEAVE == 3
+  float lane = floor((v * 0.5 + 0.5) * uStrands); float f = fract((v * 0.5 + 0.5) * uStrands);
+  vec3 hue = mix(band(lane / uStrands * 0.82), vec3(1.0), 0.12) * (0.75 + 0.5 * f);
+  float cut = smoothstep(1.0, 0.8, u + 0.35 * cell(vec2(lane, 4.0)));
+  float paint = smoothstep(1.0, 0.94, abs(v)) * cut * uBody * (1.0 - 0.7 * u) * (0.75 + 0.25 * step(0.5, fract(u * 9.0 + lane * 0.37 - uTime)));
+  gl_FragColor = vec4(mix(hue, uHead, 0.75 * pow(1.0 - u, 6.0)) * paint * uOpacity, paint);
+#else
   float sheet = edge * (0.24 + 0.14 * sin(v * 9.0 + u * 14.0 - uTime * 4.0) + 0.1 * sin(v * 21.0 - u * 9.0));
   float s = 0.0;
   for (float i = 1.0; i < 12.0; i += 1.0) { if (i > uStrands) break; s += strand(v, u, i); }
-  float fade = pow(1.0 - u, 1.3);
-  vec3 c = mix(uHead, uEnd, smoothstep(0.0, 0.75, u));
   float paint = edge * fade * uBody * (0.7 + 0.3 * sin(v * 7.0 + u * 10.0 - uTime * 4.0));
   gl_FragColor = vec4(c * (sheet + s * 0.85 * (1.0 - smoothstep(0.75, 1.0, abs(v)))) * fade * uOpacity + c * paint, paint);
+#endif
 }`;
 
+export type VeilWeave = 'silk' | 'arc' | 'smoke' | 'split';
+const WEAVES: readonly VeilWeave[] = ['silk', 'arc', 'smoke', 'split'];
+
 export interface VeilLook {
+  readonly weave?: VeilWeave;
   readonly head: string;
   readonly end: string;
   readonly opacity: number;
@@ -55,6 +88,7 @@ export function createVeil(look: VeilLook, segments: number): Veil {
   const time = { value: 0 };
   const material = new ShaderMaterial({
     vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
+    defines: { WEAVE: WEAVES.indexOf(look.weave ?? 'silk') },
     uniforms: { uHead: { value: new Color(look.head) }, uEnd: { value: new Color(look.end) }, uTime: time, uOpacity: { value: look.opacity }, uStrands: { value: look.strands }, uSolid: { value: 0 }, uBody: { value: look.body ?? 0 } },
   });
   const mesh = new Mesh(geometry, material);
