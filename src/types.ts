@@ -59,6 +59,10 @@ export interface PostLook {
   readonly lift: string;
   readonly gain: string;
   readonly painterly?: PainterlyLook;
+  /** Speed blur that grows from the vanishing point to the edges, as a share of the frame; 0 is off. */
+  readonly rush?: number;
+  /** Vanishing point of the speed blur, 0..1 from the bottom left. */
+  readonly rushAt?: readonly [number, number];
 }
 
 export interface PainterlyLook {

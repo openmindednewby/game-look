@@ -1,3 +1,4 @@
+import { fbm } from './noise';
 import type { BakedSprite } from './sprite';
 
 /** A point on a brush path in pixels (y down) with the brush radius there. */
@@ -33,12 +34,31 @@ export interface EdgeLight {
   readonly steps?: number;
 }
 
+/** Turns flat paint into a lit volume: edges round off over `radius`, noise adds surface grain. */
+export interface ReliefLook {
+  /** Direction the light comes from in pixels, y down. */
+  readonly toward: PixelPoint;
+  readonly light: string;
+  readonly dark: string;
+  readonly radius: number;
+  readonly strength: number;
+  /** Height of the surface noise and its cell in pixels (x, y). */
+  readonly grain?: number;
+  readonly cell?: PixelPoint;
+  readonly seed?: number;
+}
+
+/** One computed pixel: linear position in the sheet to red, green, blue, alpha in 0..1; null leaves it alone. */
+export type PixelPaint = (x: number, y: number) => readonly [r: number, g: number, b: number, a: number] | null;
+
 export interface Painter {
   readonly width: number;
   readonly height: number;
   stroke(path: readonly BrushPoint[], brush: Brush): void;
   fill(outline: readonly PixelPoint[], brush: FillBrush): void;
   rim(light: EdgeLight): void;
+  relief(look: ReliefLook): void;
+  field(paint: PixelPaint, mode?: PaintMode): void;
   blur(radius: number): void;
   toSprite(): BakedSprite;
 }
@@ -51,6 +71,7 @@ const SPLINE_STEPS = 8;
 const FILL_SUB = 4;
 const BOX_PASSES = 3;
 const CHANNELS = 4;
+const RELIEF_OCTAVES = 4;
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 const at = (a: ArrayLike<number>, i: number): number => a[i] ?? 0;
@@ -218,6 +239,43 @@ export function createPainter(width: number, height: number): Painter {
         }
         const k = (open / steps) * light.strength * at(a, i);
         for (let ch = 0; ch < 3; ch++) {px[i * CHANNELS + ch] = at(px, i * CHANNELS + ch) + at(col, ch) * k;}
+      }
+    },
+    relief(look): void {
+      const a = plane(3);
+      const round = Float32Array.from(a);
+      blurPlane(round, width, height, look.radius);
+      const [cx, cy] = look.cell ?? [look.radius, look.radius];
+      const grain = look.grain ?? 0;
+      const seed = look.seed ?? 1;
+      const tall = round.map((v, i) => (at(a, i) > 0 ? v * look.radius * 2 + (grain > 0 ? fbm((i % width) / cx, Math.floor(i / width) / cy, seed, RELIEF_OCTAVES) * grain : 0) : 0));
+      const len = Math.hypot(look.toward[0], look.toward[1]) || 1;
+      const [lx, ly] = [look.toward[0] / len, look.toward[1] / len];
+      const light = hexRgb(look.light); const dark = hexRgb(look.dark);
+      for (let i = 0; i < a.length; i++) {
+        const cover = at(a, i);
+        if (cover <= 0) {continue;}
+        const left = i % width > 0 && at(a, i - 1) > 0 ? i - 1 : i; const right = i % width < width - 1 && at(a, i + 1) > 0 ? i + 1 : i;
+        const up = i >= width && at(a, i - width) > 0 ? i - width : i; const down = i + width < a.length && at(a, i + width) > 0 ? i + width : i;
+        const gx = at(tall, right) - at(tall, left); const gy = at(tall, down) - at(tall, up);
+        const lit = (-(gx * lx + gy * ly) / Math.sqrt(1 + gx * gx + gy * gy)) * look.strength;
+        const to = lit > 0 ? light : dark;
+        const k = Math.min(1, Math.abs(lit));
+        for (let ch = 0; ch < 3; ch++) {px[i * CHANNELS + ch] = at(px, i * CHANNELS + ch) * (1 - k) + at(to, ch) * cover * k;}
+      }
+    },
+    field(paint, mode = 'over'): void {
+      for (let i = 0; i < width * height; i++) {
+        const c = paint(i % width, Math.floor(i / width));
+        if (!c) {continue;}
+        const j = i * CHANNELS;
+        const under = at(px, j + 3);
+        const k = clamp01(c[3]) * (mode === 'atop' || mode === 'add' ? under : 1);
+        const keep = mode === 'add' ? 1 : 1 - k;
+        const put = mode === 'erase' ? 0 : k;
+        for (let ch = 0; ch < 3; ch++) {px[j + ch] = at(px, j + ch) * keep + at(c, ch) * put;}
+        if (mode === 'erase') {px[j + 3] = under * keep;}
+        else if (mode === 'over') {px[j + 3] = under * keep + put;}
       }
     },
     blur(radius): void {

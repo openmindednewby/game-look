@@ -67,6 +67,8 @@ uniform float time;
 uniform vec3 lift;
 uniform vec3 gain;
 uniform vec2 resolution;
+uniform float rush;
+uniform vec2 rushAt;
 varying vec2 vUv;
 vec3 aces(vec3 x) {
   return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
@@ -74,6 +76,13 @@ vec3 aces(vec3 x) {
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   vec3 hdr = texture2D(tScene, vUv).rgb;
+  if (rush > 0.0) {
+    vec2 away = vUv - rushAt;
+    float pull = rush * smoothstep(0.24, 0.7, length(away));
+    float jitter = hash(gl_FragCoord.xy);
+    for (float i = 0.0; i < 9.0; i += 1.0) { hdr += texture2D(tScene, vUv - away * pull * (i + jitter) / 9.0).rgb; }
+    hdr /= 10.0;
+  }
   if (rimKeep > 0.0) {
     vec3 lost = max(texture2D(tSharp, vUv).rgb - hdr, vec3(0.0));
     hdr += lost * rimKeep * smoothstep(0.01, 0.06, dot(lost, vec3(0.2126, 0.7152, 0.0722)));
@@ -95,6 +104,8 @@ void main() {
 
 export interface PostStack {
   render(time: number): void;
+  /** Changes the speed blur while playing (0 is off). */
+  setRush(amount: number): void;
   setSize(width: number, height: number): void;
   dispose(): void;
 }
@@ -130,6 +141,7 @@ export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: C
     tScene: { value: null }, tSharp: { value: null }, rimKeep: { value: painterly ? quality.rimKeep : 0 }, tBloom0: { value: null }, tBloom1: { value: null }, tBloom2: { value: null },
     bloomStrength: { value: look.bloomStrength }, exposure: { value: look.exposure }, vignette: { value: look.vignette },
     grain: { value: look.grain }, saturation: { value: look.saturation }, contrast: { value: look.contrast },
+    rush: { value: look.rush ?? 0 }, rushAt: { value: new Vector2(...(look.rushAt ?? [0.5, 0.5])) },
     time: { value: 0 }, lift: { value: new Color(look.lift).convertLinearToSRGB() },
     gain: { value: new Color(look.gain).convertLinearToSRGB() }, resolution: { value: size },
   });
@@ -155,6 +167,7 @@ export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: C
   };
 
   return {
+    setRush(amount: number): void {must(composite.uniforms['rush']).value = amount;},
     setSize(width: number, height: number): void {
       const ratio = renderer.getPixelRatio();
       size.set(Math.round(width * ratio), Math.round(height * ratio));
