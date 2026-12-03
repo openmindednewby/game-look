@@ -6,3 +6,4 @@ export * from './atlas';
 export * from './png';
 export * from './figure';
 export * from './fx';
+export * from './painter';
