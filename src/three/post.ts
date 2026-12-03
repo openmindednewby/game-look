@@ -162,7 +162,7 @@ export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: C
       sceneTarget = target(sw, sh, quality.msaa, true);
       const [pw, ph] = scaledSize(size.x, size.y, quality.paintScale);
       paintTarget = target(pw, ph);
-      if (painterly && look.painterly) sizePainterly(painterly, look.painterly, pw, ph);
+      if (painterly && look.painterly) {sizePainterly(painterly, look.painterly, pw, ph);}
       levels = [];
       scratch = [];
       for (let i = 0; i < BLOOM_LEVELS; i++) {

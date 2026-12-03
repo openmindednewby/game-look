@@ -27,7 +27,7 @@ export function roleGaps(roles: LookRoles, minGap: number = MIN_ROLE_GAP): RoleG
 
 /** Linear fog amount at a distance: 0 before near, 1 after far. */
 export function fogFactor(distance: number, near: number, far: number): number {
-  if (far <= near) return distance >= far ? 1 : 0;
+  if (far <= near) {return distance >= far ? 1 : 0;}
   return Math.min(1, Math.max(0, (distance - near) / (far - near)));
 }
 
@@ -49,14 +49,14 @@ export function validateLook(look: LookRecipe): string[] {
     look.roles.ground, look.roles.road, look.roles.hazard, look.roles.actor,
   ];
   const bad = colours.filter((c) => !isHex(c)).map((c) => `bad colour ${c}`);
-  if (bad.length > 0) return bad;
+  if (bad.length > 0) {return bad;}
   const errors: string[] = [];
-  if (look.fog.near >= look.fog.far) errors.push('fog near must be below far');
-  if (look.ribbon.edgeWidth < 0 || look.ribbon.edgeWidth >= 0.5) errors.push('ribbon edgeWidth must be in [0, 0.5)');
-  if (look.post.bloomThreshold < 0) errors.push('bloomThreshold must be >= 0');
-  if (look.post.painterly) errors.push(...validatePainterly(look.post.painterly));
+  if (look.fog.near >= look.fog.far) {errors.push('fog near must be below far');}
+  if (look.ribbon.edgeWidth < 0 || look.ribbon.edgeWidth >= 0.5) {errors.push('ribbon edgeWidth must be in [0, 0.5)');}
+  if (look.post.bloomThreshold < 0) {errors.push('bloomThreshold must be >= 0');}
+  if (look.post.painterly) {errors.push(...validatePainterly(look.post.painterly));}
   for (const g of roleGaps(look.roles)) {
-    if (!g.ok) errors.push(`${g.from} vs ${g.to} L* gap ${g.gap.toFixed(1)} < ${MIN_ROLE_GAP}`);
+    if (!g.ok) {errors.push(`${g.from} vs ${g.to} L* gap ${g.gap.toFixed(1)} < ${MIN_ROLE_GAP}`);}
   }
   return errors;
 }

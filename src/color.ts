@@ -21,7 +21,7 @@ const LAB_OFFSET = 16;
 /** Parses a 6-digit hex colour (with or without #) into 0..1 sRGB; throws on any other form. */
 export function hexToRgb(hex: string): Rgb {
   const match = HEX_PATTERN.exec(hex.trim());
-  if (!match?.[1]) throw new Error(`Not a 6-digit hex colour: ${hex}`);
+  if (!match?.[1]) {throw new Error(`Not a 6-digit hex colour: ${hex}`);}
   const n = parseInt(match[1], HEX_RADIX);
   return [((n >> RED_SHIFT) & BYTE) / BYTE, ((n >> GREEN_SHIFT) & BYTE) / BYTE, (n & BYTE) / BYTE];
 }
