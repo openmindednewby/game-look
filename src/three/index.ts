@@ -8,3 +8,4 @@ export * from './painterly';
 export * from './cards';
 export * from './stylekit';
 export * from './wisp';
+export * from './trail-buffer';
