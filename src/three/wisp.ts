@@ -51,6 +51,12 @@ export interface WispLook {
   readonly wake: boolean;
   readonly impactRing: boolean;
   readonly curlSign: 1 | -1;
+  readonly hot?: number;
+  readonly edge?: string;
+  readonly edgeAlpha?: number;
+  readonly edgeWidth?: number;
+  readonly edgeFalloff?: number;
+  readonly trailTaper?: number;
 }
 
 export interface WispPoseSpec {
@@ -124,7 +130,7 @@ function coreMaterial(look: WispLook): ShaderMaterial {
       uStretch: { value: 0 }, uSquash: { value: 0 }, uTime: { value: 0 },
       uTail: { value: look.shape === 'orb' || look.shape === 'facet' ? 0 : 0.55 },
       uFlame: { value: look.shape === 'flame' ? 0.9 : 0 }, uWobble: { value: look.wobble },
-      uCoreBand: { value: look.coreBand }, uNoise: { value: look.noise },
+      uCoreBand: { value: look.coreBand }, uHot: { value: look.hot ?? 0 }, uNoise: { value: look.noise },
       uCore: { value: color(look.core) }, uMid: { value: color(look.mid) }, uSpec: { value: look.spec }, uNotch: { value: look.notch },
       uEyeSize: { value: look.eyeSize }, uRim: { value: color(look.rim) }, uEye: { value: color(look.eye ?? look.core) },
       uEyes: { value: look.eye ? 1 : 0 }, uRimPower: { value: look.rimPower }, uEmissive: { value: look.emissive },
@@ -223,9 +229,16 @@ function emberGeometry(count: number): BufferGeometry {
 }
 
 function glowMaterial(hex: string, opacity: number, falloff: number, look: WispLook): ShaderMaterial {
+  const edgeAlpha = look.edgeAlpha ?? 0;
+  const edgeIn = 0.5 * Math.max(look.bodyScale[0], look.bodyScale[1]);
   return new ShaderMaterial({
     vertexShader: BILLBOARD_VERTEX, fragmentShader: GLOW_FRAGMENT, ...blend(look),
-    uniforms: { uSize: { value: 1 }, uColor: { value: color(hex) }, uOpacity: { value: opacity }, uFalloff: { value: falloff } },
+    ...(edgeAlpha > 0 ? { blending: NormalBlending } : {}),
+    uniforms: {
+      uSize: { value: 1 }, uColor: { value: color(hex) }, uOpacity: { value: opacity }, uFalloff: { value: falloff },
+      uEdge: { value: color(look.edge ?? '#000000') }, uEdgeAlpha: { value: edgeAlpha }, uEdgeIn: { value: edgeIn },
+      uEdgeWidth: { value: look.edgeWidth ?? 1 }, uEdgeFalloff: { value: look.edgeFalloff ?? 1 }, uAdditive: { value: look.additive ? 1 : 0 },
+    },
   });
 }
 
@@ -240,7 +253,7 @@ export function createWisp(look: WispLook): Wisp {
   const trail = new Mesh(trailGeometry(), new ShaderMaterial({
     vertexShader: TRAIL_VERTEX, fragmentShader: TRAIL_FRAGMENT, ...blend(look),
     uniforms: {
-      uWidth: { value: look.trailWidth }, uTaper: { value: 0.45 },
+      uWidth: { value: look.trailWidth }, uTaper: { value: look.trailTaper ?? 0.45 },
       uHeadWidth: { value: HEAD_WIDTH * Math.min(look.bodyScale[0], look.bodyScale[1]) }, uHead: { value: color(look.trailHead) }, uEnd: { value: color(look.trailEnd) },
       uOpacity: { value: look.trailOpacity }, uStreaks: { value: look.trailStreaks }, uFade: { value: 0.7 }, uTime: { value: 0 }, uMode: { value: look.trailMode },
     },
@@ -266,6 +279,7 @@ export function createWisp(look: WispLook): Wisp {
   embers.scale.x = look.curlSign;
   group.add(halo, trail, embers, pool, ring, light);
   for (const o of [halo, trail, embers, pool, ring]) {o.frustumCulled = false;}
+  if ((look.edgeAlpha ?? 0) > 0) {halo.renderOrder = -1;}
   const parts = [core, halo, trail, embers, pool, ring];
 
   return {
