@@ -67,4 +67,23 @@ describe('painter', () => {
     expect(s[4]).toEqual([10, 5, 4]);
     expect(s[8]).toEqual([20, 0, 2]);
   });
+
+  it('relief_lightFromAbove_brightensTheTopEdgeAndDarkensTheBottom', () => {
+    const g = createPainter(40, 40);
+    g.fill([[4, 4], [36, 4], [36, 36], [4, 36]], { color: '#808080' });
+    g.relief({ toward: [0, -1], light: '#ffffff', dark: '#000000', radius: 6, strength: 1 });
+    const s = g.toSprite();
+    expect(at(s, 20, 7)[0]).toBeGreaterThan(150);
+    expect(at(s, 20, 32)[0]).toBeLessThan(105);
+    expect(at(s, 1, 1)[3]).toBe(0);
+  });
+
+  it('field_atop_paintsOnlyWherePaintAlreadyIs', () => {
+    const g = createPainter(10, 10);
+    g.fill([[0, 0], [5, 0], [5, 10], [0, 10]], { color: BLUE });
+    g.field(() => [1, 0, 0, 1], 'atop');
+    const s = g.toSprite();
+    expect(at(s, 2, 5)).toEqual([255, 0, 0, 255]);
+    expect(at(s, 8, 5)[3]).toBe(0);
+  });
 });
