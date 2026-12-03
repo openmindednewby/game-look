@@ -48,7 +48,7 @@ export function bentPath(o: BentPathOptions): Vec3[] {
 
 /** Catmull-Rom through evenly spaced control values, sampled `perSpan` times per span. */
 export function splineSample(values: readonly number[], perSpan: number): number[] {
-  if (values.length < 2) return [...values];
+  if (values.length < 2) {return [...values];}
   const at = (i: number): number => values[Math.min(values.length - 1, Math.max(0, i))]!;
   const out: number[] = [];
   for (let i = 0; i < values.length - 1; i++) {
@@ -78,9 +78,9 @@ export function clumpOutline(radius: number, lobes: number, seed: number, points
 /** Problems with a painterly post setting; empty when it is usable. */
 export function validatePainterly(p: PainterlyLook): string[] {
   const errors: string[] = [];
-  if (!Number.isInteger(p.radius) || p.radius < 1 || p.radius > 6) errors.push('painterly radius must be an integer in [1, 6]');
-  if (p.warp < 0 || p.warp > 0.02) errors.push('painterly warp must be in [0, 0.02]');
-  if (p.strokes < 0 || p.strokes >= 1) errors.push('painterly strokes must be in [0, 1)');
-  if (p.strokeScale <= 0) errors.push('painterly strokeScale must be > 0');
+  if (!Number.isInteger(p.radius) || p.radius < 1 || p.radius > 6) {errors.push('painterly radius must be an integer in [1, 6]');}
+  if (p.warp < 0 || p.warp > 0.02) {errors.push('painterly warp must be in [0, 0.02]');}
+  if (p.strokes < 0 || p.strokes >= 1) {errors.push('painterly strokes must be in [0, 1)');}
+  if (p.strokeScale <= 0) {errors.push('painterly strokeScale must be > 0');}
   return errors;
 }

@@ -109,7 +109,7 @@ export function paintForegroundFrame(o: ForegroundFrameOptions): CanvasTexture {
   if (o.rim) {
     const d = h * RIM_WIDTH_OF_HEIGHT;
     g.filter = `blur(${Math.max(1, o.blurOfHeight * h * 0.25)}px)`;
-    for (const [dx, dy] of [[-d, 0], [d, 0], [0, -d], [0, d]] as const) g.drawImage(shapes, dx, dy);
+    for (const [dx, dy] of [[-d, 0], [d, 0], [0, -d], [0, d]] as const) {g.drawImage(shapes, dx, dy);}
     g.filter = 'none';
     g.globalCompositeOperation = 'source-in';
     g.fillStyle = o.rim;
