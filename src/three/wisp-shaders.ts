@@ -41,6 +41,7 @@ uniform float uSteps;
 uniform float uSpec;
 uniform float uNotch;
 uniform float uCoreBand;
+uniform float uHot;
 uniform float uNoise;
 uniform float uTime;
 varying vec3 vN;
@@ -51,7 +52,7 @@ void main() {
   vec3 n = normalize(vN);
   float f = pow(1.0 - abs(dot(n, normalize(vV))), uRimPower);
   if (uSteps > 0.5) { f = floor(f * uSteps + 0.5) / uSteps; }
-  vec3 col = mix(uCore, uMid, smoothstep(0.0, uCoreBand * 2.0, f));
+  vec3 col = uHot > 0.0 ? mix(uMid, uCore, exp(-f * f / (uHot * uHot))) : mix(uCore, uMid, smoothstep(0.0, uCoreBand * 2.0, f));
   col = mix(col, uRim, smoothstep(0.5, 0.95, f));
   float nz = sin(vObj.x * 13.0 + uTime * 2.0) * sin(vObj.y * 11.0 - uTime * 1.7) * sin(vObj.z * 9.0 + uTime * 1.3);
   col *= (1.0 - uNoise * (0.5 + 0.5 * nz)) * uEmissive;
@@ -80,11 +81,22 @@ export const GLOW_FRAGMENT = `
 uniform vec3 uColor;
 uniform float uOpacity;
 uniform float uFalloff;
+uniform float uSize;
+uniform vec3 uEdge;
+uniform float uEdgeAlpha;
+uniform float uEdgeIn;
+uniform float uEdgeWidth;
+uniform float uEdgeFalloff;
+uniform float uAdditive;
 varying vec2 vUv;
 void main() {
   float r = length(vUv - 0.5) * 2.0;
   float a = pow(clamp(1.0 - r, 0.0, 1.0), uFalloff) * uOpacity;
-  gl_FragColor = vec4(uColor * a, a);
+  if (uEdgeAlpha <= 0.0) { gl_FragColor = vec4(uColor * a, a); return; }
+  float rw = r * uSize * 0.5;
+  float band = uEdgeAlpha * pow(clamp(1.0 - (rw - uEdgeIn) / uEdgeWidth, 0.0, 1.0), uEdgeFalloff);
+  float glow = a * (1.0 - band);
+  gl_FragColor = vec4(uColor * glow + uEdge * band, band + glow * (1.0 - uAdditive));
 }`;
 
 export const TRAIL_VERTEX = `
@@ -131,7 +143,7 @@ void main() {
     col += 0.35 * vec3(sin(v * 5.0), sin(v * 5.0 + 2.1), sin(v * 5.0 + 4.2));
   } else if (uMode > 2.5) {
     float n = 0.5 + 0.5 * sin(u * 38.0 - uTime * 5.0 + sin(v * 6.0 + u * 13.0) * 2.0);
-    a = exp(-v * v * 2.0) * (0.8 + 0.2 * n);
+    a = exp(-v * v * (2.0 + 10.0 * u * u)) * (0.8 + 0.2 * n);
   }
   float lanes = floor((v * 0.5 + 0.5) * 9.0);
   float streak = mix(1.0, step(0.25 + 0.7 * u, hash(lanes + 3.0 + floor(uTime * 6.0))), uStreaks);
