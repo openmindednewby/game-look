@@ -6,6 +6,7 @@ import {
   BILLBOARD_VERTEX, CORE_FRAGMENT, CORE_VERTEX, EMBER_FRAGMENT, EMBER_VERTEX, FLAT_VERTEX, GLOW_FRAGMENT, RING_FRAGMENT,
   TRAIL_FRAGMENT, TRAIL_VERTEX,
 } from './wisp-shaders';
+import { createTrailBuffer } from './trail-buffer';
 
 export type WispPose = 'run' | 'boost' | 'drift' | 'impact';
 export type WispShape = 'orb' | 'teardrop' | 'facet' | 'flame';
@@ -42,6 +43,14 @@ export interface WispLook {
   readonly ringBands: number;
   readonly ringWidth: number;
   readonly additive: boolean;
+  readonly coreBand: number;
+  readonly noise: number;
+  readonly bodyScale: readonly [number, number, number];
+  readonly wobble: number;
+  readonly trailMode: 0 | 1 | 2 | 3;
+  readonly wake: boolean;
+  readonly impactRing: boolean;
+  readonly curlSign: 1 | -1;
 }
 
 export interface WispPoseSpec {
@@ -76,6 +85,7 @@ export const WISP_HOVER = 0.9;
 export const WISP_CONTACT_Z = -0.75;
 const EMBER_SCALE_PX = 320;
 const WAKE_TURN = 1.1;
+const HEAD_WIDTH = 0.36;
 
 export interface Wisp {
   readonly group: Group;
@@ -113,7 +123,8 @@ function coreMaterial(look: WispLook): ShaderMaterial {
     uniforms: {
       uStretch: { value: 0 }, uSquash: { value: 0 }, uTime: { value: 0 },
       uTail: { value: look.shape === 'orb' || look.shape === 'facet' ? 0 : 0.55 },
-      uFlame: { value: look.shape === 'flame' ? 0.9 : 0 }, uWobble: { value: look.shape === 'facet' ? 0 : 0.03 },
+      uFlame: { value: look.shape === 'flame' ? 0.9 : 0 }, uWobble: { value: look.wobble },
+      uCoreBand: { value: look.coreBand }, uNoise: { value: look.noise },
       uCore: { value: color(look.core) }, uMid: { value: color(look.mid) }, uSpec: { value: look.spec }, uNotch: { value: look.notch },
       uEyeSize: { value: look.eyeSize }, uRim: { value: color(look.rim) }, uEye: { value: color(look.eye ?? look.core) },
       uEyes: { value: look.eye ? 1 : 0 }, uRimPower: { value: look.rimPower }, uEmissive: { value: look.emissive },
@@ -138,6 +149,7 @@ function trailGeometry(): BufferGeometry {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(n * 6), 3));
   g.setAttribute('aTangent', new BufferAttribute(new Float32Array(n * 6), 3));
+  g.setAttribute('aMiter', new BufferAttribute(new Float32Array(n * 2).fill(1), 1));
   g.setAttribute('aSide', new BufferAttribute(new Float32Array(Array.from({ length: n * 2 }, (_, i) => (i % 2 ? 1 : -1))), 1));
   g.setAttribute('aU', new BufferAttribute(new Float32Array(Array.from({ length: n * 2 }, (_, i) => Math.floor(i / 2) / (n - 1))), 1));
   const index: number[] = [];
@@ -146,20 +158,34 @@ function trailGeometry(): BufferGeometry {
   return g;
 }
 
+const TRAIL_SPACING = 0.12;
+const TRAIL_SIM_STEPS = 400;
+const MITRE_LIMIT = 2;
+
 function writeTrail(g: BufferGeometry, spec: WispPoseSpec, scale: number): void {
   const pos = g.getAttribute('position') as BufferAttribute;
   const tan = g.getAttribute('aTangent') as BufferAttribute;
-  const step = 1 / WISP_TRAIL_SEGMENTS;
+  const mitre = g.getAttribute('aMiter') as BufferAttribute;
+  const buffer = createTrailBuffer(TRAIL_SPACING * scale, TRAIL_SIM_STEPS);
+  for (let i = TRAIL_SIM_STEPS; i > 0; i--) {buffer.push(trailPath(spec, i / TRAIL_SIM_STEPS, scale));}
+  const pts = buffer.sample(new Vector3(), WISP_TRAIL_SEGMENTS + 1);
   for (let i = 0; i <= WISP_TRAIL_SEGMENTS; i++) {
-    const p = trailPath(spec, i * step, scale);
-    const t = trailPath(spec, i * step + step * 0.5, scale).sub(trailPath(spec, i * step - step * 0.5, scale)).normalize();
+    const p = pts[i] as Vector3;
+    const prev = pts[Math.max(i - 1, 0)] as Vector3;
+    const next = pts[Math.min(i + 1, WISP_TRAIL_SEGMENTS)] as Vector3;
+    const inDir = p.clone().sub(prev).normalize();
+    const outDir = next.clone().sub(p).normalize();
+    const t = (i === 0 ? outDir : i === WISP_TRAIL_SEGMENTS ? inDir : inDir.clone().add(outDir).normalize());
+    const m = i === 0 || i === WISP_TRAIL_SEGMENTS ? 1 : Math.min(MITRE_LIMIT, 1 / Math.max(t.dot(outDir), 1 / MITRE_LIMIT));
     for (const k of [0, 1]) {
       pos.setXYZ(i * 2 + k, p.x, p.y, p.z);
       tan.setXYZ(i * 2 + k, t.x, t.y, t.z);
+      mitre.setX(i * 2 + k, m);
     }
   }
   pos.needsUpdate = true;
   tan.needsUpdate = true;
+  mitre.needsUpdate = true;
   g.computeBoundingSphere();
 }
 
@@ -214,8 +240,9 @@ export function createWisp(look: WispLook): Wisp {
   const trail = new Mesh(trailGeometry(), new ShaderMaterial({
     vertexShader: TRAIL_VERTEX, fragmentShader: TRAIL_FRAGMENT, ...blend(look),
     uniforms: {
-      uWidth: { value: look.trailWidth }, uTaper: { value: 0.7 }, uHead: { value: color(look.trailHead) }, uEnd: { value: color(look.trailEnd) },
-      uOpacity: { value: look.trailOpacity }, uStreaks: { value: look.trailStreaks }, uFade: { value: 0.7 }, uTime: { value: 0 },
+      uWidth: { value: look.trailWidth }, uTaper: { value: 0.45 },
+      uHeadWidth: { value: HEAD_WIDTH * Math.min(look.bodyScale[0], look.bodyScale[1]) }, uHead: { value: color(look.trailHead) }, uEnd: { value: color(look.trailEnd) },
+      uOpacity: { value: look.trailOpacity }, uStreaks: { value: look.trailStreaks }, uFade: { value: 0.7 }, uTime: { value: 0 }, uMode: { value: look.trailMode },
     },
   }));
   const embers = new Points(emberGeometry(look.embers), new ShaderMaterial({
@@ -234,6 +261,9 @@ export function createWisp(look: WispLook): Wisp {
   const ring = new Mesh(new PlaneGeometry(1, 1), flatMaterial(look.ring, 1, RING_FRAGMENT));
   const light = new PointLight(look.light, look.lightIntensity, 14, 2);
   body.add(core);
+  core.scale.set(look.bodyScale[0], look.bodyScale[1], look.bodyScale[2]);
+  trail.scale.x = look.curlSign;
+  embers.scale.x = look.curlSign;
   group.add(halo, trail, embers, pool, ring, light);
   for (const o of [halo, trail, embers, pool, ring]) {o.frustumCulled = false;}
   const parts = [core, halo, trail, embers, pool, ring];
@@ -249,13 +279,14 @@ export function createWisp(look: WispLook): Wisp {
       setUniform(coreMat, 'uTime', time);
       setUniform(trail.material as ShaderMaterial, 'uTime', time);
       body.rotation.set(spec.pitch, -spec.lean * 0.6, spec.lean);
+      trail.rotation.set(spec.pitch, 0, 0);
       const flash = spec.ring === 'contact' ? 1 + 1.4 * (1 - phase) : 1;
       setUniform(halo.material as ShaderMaterial, 'uSize', 2.6 * spec.halo * flash);
       pool.scale.setScalar(3.2 * spec.light);
       light.intensity = look.lightIntensity * spec.light * flash;
       writeTrail(trail.geometry, spec, look.trailScale);
       writeEmbers(embers.geometry, spec, look.embers, phase, look.trailScale);
-      ring.visible = spec.ring !== 'none';
+      ring.visible = spec.ring === 'ground' || (spec.ring === 'wake' && look.wake) || (spec.ring === 'contact' && look.impactRing);
       ring.scale.setScalar(spec.ringSize * (0.3 + 0.7 * phase));
       setUniform(ring.material as ShaderMaterial, 'uOpacity', 1 - 0.55 * phase);
       ring.rotation.set(spec.ring === 'ground' ? -Math.PI / 2 : 0, spec.ring === 'wake' ? WAKE_TURN : 0, 0);

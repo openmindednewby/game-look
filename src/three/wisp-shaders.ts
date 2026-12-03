@@ -40,6 +40,9 @@ uniform float uEmissive;
 uniform float uSteps;
 uniform float uSpec;
 uniform float uNotch;
+uniform float uCoreBand;
+uniform float uNoise;
+uniform float uTime;
 varying vec3 vN;
 varying vec3 vV;
 varying vec3 vObj;
@@ -48,8 +51,10 @@ void main() {
   vec3 n = normalize(vN);
   float f = pow(1.0 - abs(dot(n, normalize(vV))), uRimPower);
   if (uSteps > 0.5) { f = floor(f * uSteps + 0.5) / uSteps; }
-  vec3 col = mix(uCore, uMid, smoothstep(0.0, 0.45, f));
-  col = mix(col, uRim, smoothstep(0.45, 0.95, f)) * uEmissive;
+  vec3 col = mix(uCore, uMid, smoothstep(0.0, uCoreBand * 2.0, f));
+  col = mix(col, uRim, smoothstep(0.5, 0.95, f));
+  float nz = sin(vObj.x * 13.0 + uTime * 2.0) * sin(vObj.y * 11.0 - uTime * 1.7) * sin(vObj.z * 9.0 + uTime * 1.3);
+  col *= (1.0 - uNoise * (0.5 + 0.5 * nz)) * uEmissive;
   vec3 r = reflect(-normalize(vV), n);
   col += uSpec * pow(max(dot(r, normalize(vec3(0.4, 0.8, 0.45))), 0.0), 24.0) * vec3(1.0);
   vec3 d = normalize(vObj);
@@ -86,14 +91,16 @@ export const TRAIL_VERTEX = `
 attribute vec3 aTangent;
 attribute float aSide;
 attribute float aU;
+attribute float aMiter;
 uniform float uWidth;
+uniform float uHeadWidth;
 uniform float uTaper;
 varying vec2 vUv;
 void main() {
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
   vec3 t = normalize((modelViewMatrix * vec4(aTangent, 0.0)).xyz);
   vec3 s = normalize(cross(t, normalize(-mv.xyz)));
-  float w = uWidth * (0.35 + 0.65 * pow(max(1.0 - aU, 0.0), uTaper));
+  float w = mix(uHeadWidth, uWidth, smoothstep(0.0, 0.15, aU)) * pow(max(1.0 - aU, 0.0), uTaper) * aMiter;
   mv.xyz += s * aSide * w;
   vUv = vec2(aU, aSide);
   gl_Position = projectionMatrix * mv;
@@ -106,15 +113,30 @@ uniform float uOpacity;
 uniform float uStreaks;
 uniform float uFade;
 uniform float uTime;
+uniform float uMode;
 varying vec2 vUv;
 float hash(float x) { return fract(sin(x * 127.1) * 43758.5453); }
 void main() {
-  float core = 1.0 - smoothstep(0.0, 0.35, abs(vUv.y));
-  float edge = 1.0 - pow(abs(vUv.y), 2.0);
-  float lane = floor((vUv.y * 0.5 + 0.5) * 9.0);
-  float streak = mix(1.0, step(0.25 + 0.7 * vUv.x, hash(lane + 3.0 + floor(uTime * 6.0))), uStreaks);
-  float a = pow(1.0 - vUv.x, uFade) * (edge * streak + core * 0.6) * uOpacity;
-  vec3 col = mix(uHead, uEnd, smoothstep(0.0, 0.7, vUv.x)) * (1.0 + core * (1.0 - vUv.x));
+  float u = vUv.x;
+  float v = vUv.y;
+  float soft = exp(-v * v * 3.5);
+  float a = soft;
+  vec3 col = mix(uHead, uEnd, smoothstep(0.0, 0.75, u));
+  if (uMode > 0.5 && uMode < 1.5) {
+    float lane = exp(-pow((abs(v) - 0.32) / 0.24, 2.0));
+    a = max(lane, 0.7 * soft);
+    col = mix(uHead, uEnd, step(0.0, v) * 0.8 + 0.2 * u);
+  } else if (uMode > 1.5 && uMode < 2.5) {
+    a = soft;
+    col += 0.35 * vec3(sin(v * 5.0), sin(v * 5.0 + 2.1), sin(v * 5.0 + 4.2));
+  } else if (uMode > 2.5) {
+    float n = 0.5 + 0.5 * sin(u * 38.0 - uTime * 5.0 + sin(v * 6.0 + u * 13.0) * 2.0);
+    a = exp(-v * v * 2.0) * (0.8 + 0.2 * n);
+  }
+  float lanes = floor((v * 0.5 + 0.5) * 9.0);
+  float streak = mix(1.0, step(0.25 + 0.7 * u, hash(lanes + 3.0 + floor(uTime * 6.0))), uStreaks);
+  a *= pow(max(1.0 - u, 0.0), uFade) * streak * uOpacity;
+  col *= 1.0 + 0.5 * exp(-v * v * 18.0) * (1.0 - u);
   gl_FragColor = vec4(col * a, a);
 }`;
 
