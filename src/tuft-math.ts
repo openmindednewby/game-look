@@ -42,6 +42,12 @@ export function addTuft(mesh: TuftMesh, seed: { readonly from: Vec; readonly dir
 
 export const emptyTufts = (): TuftMesh => ({ position: [], axis: [], hair: [], shade: [], index: [] });
 
+/** Positions part of the way from one tuft mesh to another built with the same counts, such as a crown folding into a cone. */
+export function mixTufts(from: TuftMesh, to: TuftMesh, share: number): number[] {
+  if (from.position.length !== to.position.length) {throw new Error('mixTufts needs two meshes with the same counts');}
+  return from.position.map((v, i) => v + ((to.position[i] ?? v) - v) * share);
+}
+
 /** Evenly spread seeds on a ball around the origin. */
 export function tuftBall(ball: TuftBall): TuftMesh {
   const mesh = emptyTufts();
