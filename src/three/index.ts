@@ -19,5 +19,6 @@ export * from './sky-dome';
 export * from './modelled';
 export * from './model-field';
 export * from './model-rig';
+export * from './model-shapes';
 export * from './tufts';
 export * from './rush';

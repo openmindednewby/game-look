@@ -6,7 +6,7 @@ attribute vec2 aUv; varying vec2 vUv;
 void main() { vUv = aUv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
 const FRAGMENT = `
-uniform vec3 uHead; uniform vec3 uEnd; uniform float uTime; uniform float uOpacity; uniform float uStrands; uniform float uSolid; uniform float uBody; uniform float uTurned; uniform float uShown;
+uniform vec3 uHead; uniform vec3 uEnd; uniform float uTime; uniform float uOpacity; uniform float uStrands; uniform float uSolid; uniform float uBody; uniform float uTurned; uniform float uShown; uniform float uFadeIn; uniform vec3 uHot; uniform vec3 uEdge;
 varying vec2 vUv;
 float strand(float v, float u, float i) {
   float lane = (fract(i * 0.618) * 2.0 - 1.0) * 0.72;
@@ -48,6 +48,20 @@ void main() {
   float cut = smoothstep(1.0, 0.8, u + 0.35 * cell(vec2(lane, 4.0)));
   float paint = smoothstep(1.0, 0.94, abs(v)) * cut * uBody * (1.0 - 0.7 * u) * (0.75 + 0.25 * step(0.5, fract(u * 9.0 + lane * 0.37 - uTime)));
   gl_FragColor = vec4(mix(hue, uHead, 0.75 * pow(1.0 - u, 6.0)) * paint * uOpacity, paint);
+#elif WEAVE == 4
+  #ifdef CLOSED
+    vec2 round = vec2(cos(vUv.x * 6.2832), sin(vUv.x * 6.2832)); float y = v + 0.55;
+    float tongue = cloud(round * 5.5 + uTime * 1.5) * 0.65 + cloud(round * 15.0 - uTime * 2.0) * 0.35; float torn = cloud(round * 3.1 + 20.0);
+    float far = 0.12 + 1.5 * smoothstep(0.32, 0.78, tongue); float out1 = clamp(y / far, 0.0, 1.0);
+    vec3 blaze = mix(uHead, uEdge, smoothstep(0.1, 0.8, out1)); blaze = mix(blaze, uHot, smoothstep(0.2, 0.03, abs(y)) * smoothstep(0.3, 0.62, torn));
+    float paint = (y < 0.0 ? smoothstep(-0.3, -0.02, y) : 1.0 - smoothstep(0.35, 1.0, out1)) * (0.45 + 0.55 * smoothstep(0.25, 0.5, torn)) * uBody;
+  #else
+    float lick = cloud(vec2(u * 15.0 - uTime * 3.0, v * 1.5 + 4.0)); float fine = cloud(vec2(u * 34.0 - uTime * 5.0, v * 3.0 + 9.0)); float x = abs(v + 0.5 * (lick - 0.5) * smoothstep(0.0, 0.3, u));
+    float heart = smoothstep(0.4, 0.08, x + 0.14 * fine) * smoothstep(0.85, 0.1, u); float middle = smoothstep(0.8, 0.3, x + 0.3 * (fine - 0.3));
+    vec3 far = mix(uEdge, uEnd, smoothstep(0.0, uTurned, u) * 0.5); vec3 blaze = mix(far, c, middle * smoothstep(1.2, 0.2, u)) * (0.8 + 0.4 * lick); blaze = mix(blaze, uHot, heart);
+    float paint = smoothstep(1.0, 0.8, abs(v) + fine * (0.12 + 0.5 * u)) * min(1.0, fade * 1.7) * uBody;
+  #endif
+  gl_FragColor = vec4(blaze * uOpacity, 1.0) * paint;
 #else
   float sheet = edge * (0.24 + 0.14 * sin(v * 9.0 + u * 14.0 - uTime * 4.0) + 0.1 * sin(v * 21.0 - u * 9.0));
   float s = 0.0;
@@ -55,10 +69,11 @@ void main() {
   float paint = edge * fade * uBody * (0.7 + 0.3 * sin(v * 7.0 + u * 10.0 - uTime * 4.0));
   gl_FragColor = vec4(c * (sheet + s * 0.85 * (1.0 - smoothstep(0.75, 1.0, abs(v)))) * fade * uOpacity + c * paint, paint);
 #endif
+  gl_FragColor *= smoothstep(0.0, max(uFadeIn, 1e-4), vUv.x);
 }`;
 
-export type VeilWeave = 'silk' | 'arc' | 'smoke' | 'split';
-const WEAVES: readonly VeilWeave[] = ['silk', 'arc', 'smoke', 'split'];
+export type VeilWeave = 'silk' | 'arc' | 'smoke' | 'split' | 'blaze';
+const WEAVES: readonly VeilWeave[] = ['silk', 'arc', 'smoke', 'split', 'blaze'];
 
 export interface VeilLook {
   readonly weave?: VeilWeave;
@@ -70,6 +85,11 @@ export interface VeilLook {
   /** Share of the sheet that covers what is behind it, so it also reads on a bright ground; 0 is pure light. */
   readonly body?: number;
   readonly endColorAt?: number;
+  /** For `blaze`: the colour along the middle and along both edges; `head` lies between them. */
+  readonly hot?: string;
+  readonly edge?: string;
+  /** For `blaze`: a ring, whose last point is its first one again. */
+  readonly closed?: boolean;
 }
 
 /** The view a veil is drawn in: its full width changes by at most `slope` pixels per pixel along it. */
@@ -81,6 +101,8 @@ export interface Veil {
   write(points: readonly Vector3[], halfWidth: (share: number) => number, eye?: Vector3, screen?: VeilScreen): void;
   setTime(time: number): void;
   setShown(share: number): void;
+  /** The share of the drawn length over which it appears, so it can grow out of a body it lies on. */
+  setFadeIn(share: number): void;
 }
 
 /** Half widths in world units, evened out as they land on the screen. */
@@ -101,10 +123,11 @@ export function createVeil(look: VeilLook, segments: number): Veil {
   geometry.setIndex(Array.from({ length: segments }, (_, i) => [i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2]).flat());
   const time = { value: 0 };
   const shown = { value: 1 };
+  const fadeIn = { value: 0 };
   const material = new ShaderMaterial({
     vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
-    defines: { WEAVE: WEAVES.indexOf(look.weave ?? 'silk') },
-    uniforms: { uHead: { value: new Color(look.head) }, uEnd: { value: new Color(look.end) }, uTime: time, uOpacity: { value: look.opacity }, uStrands: { value: look.strands }, uSolid: { value: 0 }, uBody: { value: look.body ?? 0 }, uTurned: { value: look.endColorAt ?? 0.75 }, uShown: shown },
+    defines: { WEAVE: WEAVES.indexOf(look.weave ?? 'silk'), ...(look.closed ? { CLOSED: '' } : {}) },
+    uniforms: { uHead: { value: new Color(look.head) }, uEnd: { value: new Color(look.end) }, uTime: time, uOpacity: { value: look.opacity }, uStrands: { value: look.strands }, uSolid: { value: 0 }, uBody: { value: look.body ?? 0 }, uTurned: { value: look.endColorAt ?? 0.75 }, uShown: shown, uFadeIn: fadeIn, uHot: { value: new Color(look.hot ?? look.head) }, uEdge: { value: new Color(look.edge ?? look.head) } },
   });
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
@@ -134,5 +157,6 @@ export function createVeil(look: VeilLook, segments: number): Veil {
     },
     setTime(t): void {time.value = t;},
     setShown(share): void {shown.value = share;},
+    setFadeIn(share): void {fadeIn.value = share;},
   };
 }

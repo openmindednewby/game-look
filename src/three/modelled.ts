@@ -73,6 +73,7 @@ export function createModelLight(look: ModelLightLook, box: ShadowBox): ModelLig
 
 const VERTEX = `
 #include <common>
+#include <morphtarget_pars_vertex>
 #include <skinning_pars_vertex>
 #include <shadowmap_pars_vertex>
 attribute vec4 paint; attribute vec2 glowGloss; attribute vec2 air;
@@ -86,10 +87,12 @@ void main() {
   #ifdef CRACKS
     vRest = position; vRestN = normal;
   #endif
+  #include <morphnormal_vertex>
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
   #include <defaultnormal_vertex>
   #include <begin_vertex>
+  #include <morphtarget_vertex>
   #include <skinning_vertex>
   #ifdef USE_INSTANCING
     vec2 at = instanceMatrix[3].xz;
