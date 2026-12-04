@@ -6,8 +6,12 @@ import { HAZE_GLSL, type HazeUniforms } from './haze';
 const VERTEX = `
 attribute vec3 iBase; attribute vec2 iSize; attribute vec4 iRect; attribute vec4 iMove; attribute vec3 iTone;
 uniform vec3 uRight; uniform float uTime; uniform float uWind; uniform vec3 uAlong;
-uniform float uFade; uniform float uNearFade; uniform float uHazeDistance; uniform float uHazeCurve;
+uniform float uFade; uniform float uNearFade;
 varying vec2 vUv; varying vec3 vWorld; varying vec3 vTone; varying float vHaze;
+#ifdef AIR_AT_CORNERS
+varying vec3 vAir;
+#endif
+${HAZE_GLSL}
 void main() {
   vec2 q = vec2(position.x, position.y + 0.5);
   vUv = vec2(mix(iRect.x, iRect.z, iMove.x > 0.0 ? uv.x : 1.0 - uv.x), mix(iRect.y, iRect.w, uv.y));
@@ -21,29 +25,43 @@ void main() {
   #endif
   float d = distance(w, cameraPosition); float near = dot(iBase - cameraPosition, uAlong);
   vWorld = w; vTone = vec3(iTone.xy, iTone.z * (1.0 - smoothstep(uFade * 0.82, uFade, d)) * (uNearFade > 0.0 ? smoothstep(uNearFade * 0.45, uNearFade, near) : 1.0));
-  vHaze = clamp((1.0 - exp(-pow(d / uHazeDistance, uHazeCurve))) * iTone.y, 0.0, 1.0);
+  vHaze = clamp(hazeAmount(d) * iTone.y, 0.0, 1.0);
+  #ifdef AIR_AT_CORNERS
+  vAir = hazeColor(normalize(w - cameraPosition));
+  #endif
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
 }`;
 
 const FRAGMENT = `
 uniform sampler2D uMap; uniform vec3 uLight; uniform vec3 uLightColor; uniform vec2 uStretch; uniform float uGain; uniform float uRadius; uniform float uGlow; uniform vec3 uTint; uniform float uNear;
 varying vec2 vUv; varying vec3 vWorld; varying vec3 vTone; varying float vHaze;
+#ifdef AIR_AT_CORNERS
+varying vec3 vAir;
+#else
 ${HAZE_GLSL}
+#endif
 void main() {
   vec4 t = texture2D(uMap, vUv);
   float a = t.a * vTone.z;
   if (a < 0.01) discard;
   vec3 ray = vWorld - cameraPosition;
   float d = length(ray);
-  vec3 c = t.rgb * vTone.x * uTint * mix(uNear, 1.0, smoothstep(5.0, 45.0, d));
+  vec3 c = t.rgb * vTone.x * uTint;
+  #ifdef NEAR_SHADE
+  c *= mix(uNear, 1.0, smoothstep(5.0, 45.0, d));
+  #endif
+  #ifdef LIT
   vec3 away = (vWorld - uLight) / vec3(uStretch.x, uStretch.y, uStretch.x);
   float k = 1.0 / (1.0 + dot(away, away) / (uRadius * uRadius));
   c += (t.rgb + 0.01) * uLightColor * uGain * k * k;
+  #endif
   float h = vHaze;
   #ifdef ADDITIVE
   gl_FragColor = vec4(c * uGlow, a * (1.0 - h));
   #elif defined(LYING)
   gl_FragColor = vec4(c, a * (1.0 - h));
+  #elif defined(AIR_AT_CORNERS)
+  gl_FragColor = vec4(mix(c, vAir, h), a);
   #else
   gl_FragColor = vec4(mix(c, hazeColor(ray / d), h), a);
   #endif
@@ -87,6 +105,8 @@ export interface PathCardsLook {
   readonly nearFade?: number;
   /** Lays the cards flat on the ground around their base (shadows, decals). */
   readonly lying?: boolean;
+  /** Takes the colour of the air at the corners of a card instead of at every pixel: cheaper, right for small or soft cards. */
+  readonly airAtCorners?: boolean;
 }
 
 export interface PathCards {
@@ -114,7 +134,7 @@ export function createPathCards(look: PathCardsLook, capacity: number): PathCard
   const time = { value: 0 };
   const material = new ShaderMaterial({
     vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, side: DoubleSide,
-    blending: look.additive ? AdditiveBlending : NormalBlending, defines: { ...(look.additive ? { ADDITIVE: '' } : {}), ...(look.lying ? { LYING: '' } : {}) },
+    blending: look.additive ? AdditiveBlending : NormalBlending, defines: { ...(look.additive ? { ADDITIVE: '' } : {}), ...(look.lying ? { LYING: '' } : {}), ...(look.gain ? { LIT: '' } : {}), ...((look.nearShade ?? 1) === 1 ? {} : { NEAR_SHADE: '' }), ...(look.airAtCorners ? { AIR_AT_CORNERS: '' } : {}) },
     uniforms: {
       ...look.haze, uMap: { value: look.map }, uLight: look.light.position, uLightColor: look.light.color, uStretch: look.light.stretch,
       uGain: { value: look.gain ?? 0 }, uRadius: { value: look.radius ?? 1 }, uRight: { value: right }, uAlong: { value: along }, uTint: { value: new Color(look.tint ?? '#ffffff') }, uTime: time, uWind: { value: look.wind ?? 0 }, uFade: { value: look.fade }, uNear: { value: look.nearShade ?? 1 }, uNearFade: { value: look.nearFade ?? 0 }, uGlow: { value: look.glow ?? 1 },

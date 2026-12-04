@@ -1,14 +1,15 @@
 import { type BufferGeometry, Color, Float32BufferAttribute, type Frustum, InstancedMesh, type Material, Matrix4, Matrix3, Sphere, Vector3 } from 'three';
+import { levelAt } from '../path-math';
 
-/** A model at two levels of detail; `far` may be the same geometry. */
-export interface ModelLevels { readonly near: BufferGeometry; readonly far: BufferGeometry }
+/** A model at two or three levels of detail; `far` may be the same geometry as `near`, `low` is used from `lowFrom` on. */
+export interface ModelLevels { readonly near: BufferGeometry; readonly far: BufferGeometry; readonly low?: BufferGeometry }
 /** One copy of a model: where it is along the path in metres, its transform and an optional brightness. */
 export interface ModelPlace { readonly along: number; readonly matrix: Matrix4; readonly tint?: number }
-export interface ModelFieldLook { readonly behind: number; readonly swap: number; readonly reach: number; readonly castShadow?: boolean; readonly growInShare?: number; readonly viewMargin?: number }
+export interface ModelFieldLook { readonly behind: number; readonly swap: number; readonly lowFrom?: number; readonly reach: number; readonly castShadow?: boolean; readonly growInShare?: number; readonly viewMargin?: number }
 
 export interface ModelField { readonly meshes: readonly InstancedMesh[]; /** Places the copies in reach; with `view`, only those it can see. */ update(along: number, view?: Frustum): void }
 
-/** Many copies of one model along a path in two draws: detailed ones near the player, light ones up to `reach`. */
+/** Many copies of one model along a path in one draw per level of detail: detailed ones near the player, light ones up to `reach`. */
 export function createModelField(model: ModelLevels, places: readonly ModelPlace[], material: Material, look: ModelFieldLook): ModelField {
   const sorted = [...places].sort((a, b) => a.along - b.along);
   const make = (geometry: BufferGeometry, shadow: boolean): InstancedMesh => {
@@ -21,6 +22,8 @@ export function createModelField(model: ModelLevels, places: readonly ModelPlace
   };
   const near = make(model.near, look.castShadow ?? true);
   const far = make(model.far, false);
+  const meshes = [near, far, ...(model.low && look.lowFrom !== undefined ? [make(model.low, false)] : [])];
+  const limits = meshes.length > 2 ? [look.swap, look.lowFrom ?? look.reach] : [look.swap];
   const tint = new Color();
   const sized = new Matrix4();
   const size = new Vector3();
@@ -31,21 +34,21 @@ export function createModelField(model: ModelLevels, places: readonly ModelPlace
     return { p, ball };
   });
   return {
-    meshes: [near, far],
+    meshes,
     update(along: number, view?: Frustum): void {
-      const count = [0, 0];
+      const count = meshes.map(() => 0);
       for (const { p, ball } of balls) {
         const ahead = p.along - along;
         if (ahead > look.reach) {break;}
         if (ahead < -look.behind || (view && !view.intersectsSphere(ball))) {continue;}
-        const k = ahead < look.swap ? 0 : 1;
-        const mesh = k === 0 ? near : far;
+        const k = levelAt(ahead, limits);
+        const mesh = meshes[k] ?? far;
         const full = look.growInShare ? Math.min(1, (look.reach - ahead) / (look.reach * look.growInShare)) : 1;
         mesh.setMatrixAt(count[k] ?? 0, full < 1 ? sized.copy(p.matrix).scale(size.setScalar(full)) : p.matrix);
         mesh.setColorAt(count[k] ?? 0, tint.setScalar(p.tint ?? 1));
         count[k] = (count[k] ?? 0) + 1;
       }
-      [near, far].forEach((mesh, k) => {
+      meshes.forEach((mesh, k) => {
         mesh.count = count[k] ?? 0;
         mesh.visible = mesh.count > 0;
         for (const slots of [mesh.instanceMatrix, mesh.instanceColor]) {

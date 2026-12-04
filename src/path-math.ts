@@ -1,3 +1,6 @@
+/** Which level of detail a thing `ahead` of the player gets: 0 up to the first limit, 1 up to the second, and so on. */
+export const levelAt = (ahead: number, limits: readonly number[]): number => limits.filter((limit) => ahead >= limit).length;
+
 interface Flat { readonly x: number; readonly z: number }
 
 /** Cards between the eye and the fade distance, far to near; over capacity the farthest ones go first. */
