@@ -15,6 +15,7 @@ export interface PostQuality {
   readonly smooth?: boolean;
   /** Samples of the speed blur (9 if left out). */
   readonly rushTaps?: number;
+  readonly bloomPasses?: number;
 }
 
 const HALF_RGBA_BYTES = 8;

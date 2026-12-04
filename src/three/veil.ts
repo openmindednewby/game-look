@@ -6,7 +6,7 @@ attribute vec2 aUv; varying vec2 vUv;
 void main() { vUv = aUv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
 const FRAGMENT = `
-uniform vec3 uHead; uniform vec3 uEnd; uniform float uTime; uniform float uOpacity; uniform float uStrands; uniform float uSolid; uniform float uBody; uniform float uTurned;
+uniform vec3 uHead; uniform vec3 uEnd; uniform float uTime; uniform float uOpacity; uniform float uStrands; uniform float uSolid; uniform float uBody; uniform float uTurned; uniform float uShown;
 varying vec2 vUv;
 float strand(float v, float u, float i) {
   float lane = (fract(i * 0.618) * 2.0 - 1.0) * 0.72;
@@ -26,7 +26,7 @@ float bolt(float v, float u, float i) {
 }
 vec3 band(float h) { return clamp(abs(fract(h + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
 void main() {
-  float u = vUv.x; float v = vUv.y;
+  float u = vUv.x * uShown; float v = vUv.y;
   if (uSolid > 0.5) { gl_FragColor = vec4(1.0); return; }
   float edge = 1.0 - smoothstep(0.35, 1.0, abs(v));
   float fade = pow(1.0 - u, 1.3);
@@ -80,6 +80,7 @@ export interface Veil {
   /** Writes the path from its pinned point with a half width per share of length, turned to `eye` if given and kept even on screen if `screen` is given. */
   write(points: readonly Vector3[], halfWidth: (share: number) => number, eye?: Vector3, screen?: VeilScreen): void;
   setTime(time: number): void;
+  setShown(share: number): void;
 }
 
 /** Half widths in world units, evened out as they land on the screen. */
@@ -99,10 +100,11 @@ export function createVeil(look: VeilLook, segments: number): Veil {
   geometry.setAttribute('aUv', new BufferAttribute(new Float32Array(Array.from({ length: n }, (_, i) => [i / segments, 1, i / segments, -1]).flat()), 2));
   geometry.setIndex(Array.from({ length: segments }, (_, i) => [i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2]).flat());
   const time = { value: 0 };
+  const shown = { value: 1 };
   const material = new ShaderMaterial({
     vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
     defines: { WEAVE: WEAVES.indexOf(look.weave ?? 'silk') },
-    uniforms: { uHead: { value: new Color(look.head) }, uEnd: { value: new Color(look.end) }, uTime: time, uOpacity: { value: look.opacity }, uStrands: { value: look.strands }, uSolid: { value: 0 }, uBody: { value: look.body ?? 0 }, uTurned: { value: look.endColorAt ?? 0.75 } },
+    uniforms: { uHead: { value: new Color(look.head) }, uEnd: { value: new Color(look.end) }, uTime: time, uOpacity: { value: look.opacity }, uStrands: { value: look.strands }, uSolid: { value: 0 }, uBody: { value: look.body ?? 0 }, uTurned: { value: look.endColorAt ?? 0.75 }, uShown: shown },
   });
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
@@ -112,7 +114,7 @@ export function createVeil(look: VeilLook, segments: number): Veil {
     mesh,
     write(points, halfWidth, eye, screen): void {
       if (points.length !== n) {throw new Error(`a veil of ${segments} segments needs ${n} points, got ${points.length}`);}
-      const wanted = points.map((_, i) => halfWidth(i / segments));
+      const wanted = points.map((_, i) => halfWidth((i / segments) * shown.value));
       const half = screen ? evenOnScreen(points, wanted, screen) : wanted;
       points.forEach((p, i) => {
         const a = points[Math.max(0, i - 1)] ?? p;
@@ -131,5 +133,6 @@ export function createVeil(look: VeilLook, segments: number): Veil {
       position.needsUpdate = true;
     },
     setTime(t): void {time.value = t;},
+    setShown(share): void {shown.value = share;},
   };
 }

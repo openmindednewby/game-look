@@ -22,7 +22,7 @@ import type { PostLook } from '../types';
 import { createPainterlyMaterial, sizePainterly } from './painterly';
 
 const BLOOM_LEVELS = 3;
-const BLUR_PASSES = 2;
+const DEFAULT_BLUR_PASSES = 2;
 
 const QUAD_VERTEX = `
 varying vec2 vUv;
@@ -183,10 +183,11 @@ export function createPostStack(renderer: WebGLRenderer, scene: Scene, camera: C
     renderer.render(quad, quadCamera);
   };
 
+  const blurPasses = quality.bloomPasses ?? DEFAULT_BLUR_PASSES;
   const blurInto = (source: Texture, level: WebGLRenderTarget, tmp: WebGLRenderTarget): void => {
     must(blur.uniforms['texel']).value.set(1 / level.width, 1 / level.height);
     let input = source;
-    for (let i = 0; i < BLUR_PASSES; i++) {
+    for (let i = 0; i < blurPasses; i++) {
       must(blur.uniforms['tInput']).value = input;
       must(blur.uniforms['direction']).value.set(1, 0);
       draw(blur, tmp);
