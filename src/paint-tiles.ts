@@ -110,3 +110,73 @@ export function paintSprinkleTile({ pixels, flowers, blades, seed }: SprinkleTil
   }
   return out;
 }
+
+export interface CrackTile { readonly pixels: number; readonly plates: number; readonly jag: number; readonly seed: number }
+
+/** A repeating net of cracks, one per channel: distance to a wide crack, to a fine crack, slow noise, fine noise. */
+export function paintCrackTile({ pixels, plates, jag, seed }: CrackTile): Uint8Array {
+  const rnd = seeded(seed);
+  const noise = (cells: number): ((x: number, y: number) => number) => {
+    const grid = Array.from({ length: cells * cells }, () => rnd());
+    const ease = (f: number): number => f * f * (3 - 2 * f);
+    const at = (i: number, j: number): number => grid[(j % cells) * cells + (i % cells)] ?? 0;
+    return (x, y) => {
+      const [u, v] = [(((x % 1) + 1) % 1) * cells, (((y % 1) + 1) % 1) * cells];
+      const [i, j] = [Math.floor(u), Math.floor(v)];
+      const [a, b] = [ease(u - i), ease(v - j)];
+      return (at(i, j) * (1 - a) + at(i + 1, j) * a) * (1 - b) + (at(i, j + 1) * (1 - a) + at(i + 1, j + 1) * a) * b;
+    };
+  };
+  const net = (cells: number): ((x: number, y: number) => number) => {
+    const seeds = Array.from({ length: cells * cells }, () => [rnd(), rnd()] as const);
+    return (x, y) => {
+      const [u, v] = [(((x % 1) + 1) % 1) * cells, (((y % 1) + 1) % 1) * cells];
+      const near: [number, number][] = [];
+      for (let j = Math.floor(v) - 2; j <= Math.floor(v) + 2; j++) {
+        for (let i = Math.floor(u) - 2; i <= Math.floor(u) + 2; i++) {
+          const s = seeds[((j + cells * 2) % cells) * cells + ((i + cells * 2) % cells)] ?? [0, 0];
+          near.push([i + s[0] - u, j + s[1] - v]);
+        }
+      }
+      near.sort((a, b) => a[0] * a[0] + a[1] * a[1] - b[0] * b[0] - b[1] * b[1]);
+      const own = near[0] ?? [0, 0];
+      return Math.min(1, ...near.slice(1, 9).map((p) => { const [dx, dy] = [p[0] - own[0], p[1] - own[1]]; const l = Math.hypot(dx, dy) || 1; return (((own[0] + p[0]) / 2) * dx + ((own[1] + p[1]) / 2) * dy) / l; })) * 2;
+    };
+  };
+  const [bend, bendToo, slow, fine, wide, thin] = [noise(plates * 5), noise(plates * 5), noise(Math.max(2, Math.round(plates * 0.8))), noise(plates * 8), net(plates), net(plates * 2)];
+  const out = new Uint8Array(pixels * pixels * 4);
+  for (let j = 0; j < pixels; j++) {
+    for (let i = 0; i < pixels; i++) {
+      const [x, y] = [(i + 0.5) / pixels, (j + 0.5) / pixels];
+      const [px, py] = [x + ((bend(x, y) - 0.5) * jag) / plates, y + ((bendToo(x, y) - 0.5) * jag) / plates];
+      [wide(px, py), thin(px, py), slow(x, y), fine(x, y)].forEach((k, c) => {out[(j * pixels + i) * 4 + c] = Math.round(Math.min(1, Math.max(0, k)) * BYTE);});
+    }
+  }
+  return out;
+}
+
+export interface PuffTile { readonly pixels: number; readonly lumps: number; readonly seed: number }
+
+/** One round puff of smoke: tone is lighter on its upper lumps, cover frays to nothing well inside the square. */
+export function paintPuff({ pixels, lumps, seed }: PuffTile): Uint8Array {
+  const rnd = seeded(seed);
+  const blobs = Array.from({ length: lumps }, () => { const [a, d] = [rnd() * TAU, 0.42 * Math.sqrt(rnd())]; return { x: 0.5 + Math.cos(a) * d * 0.7, y: 0.5 + Math.sin(a) * d * 0.7, r: 0.07 + 0.13 * rnd() * (1 - d), tone: 0.45 + 0.55 * rnd() }; });
+  const out = new Uint8Array(pixels * pixels * 4);
+  for (let j = 0; j < pixels; j++) {
+    for (let i = 0; i < pixels; i++) {
+      const [x, y] = [(i + 0.5) / pixels, (j + 0.5) / pixels];
+      let [cover, tone] = [0, 0.5];
+      for (const b of blobs) {
+        const [dx, dy] = [(x - b.x) / b.r, (y - b.y) / b.r];
+        const a = Math.max(0, 1 - (dx * dx + dy * dy) / 3) ** 1.5 * 0.5;
+        tone = tone * (1 - a) + b.tone * (0.72 + 0.28 * Math.max(-1, Math.min(1, dy))) * a;
+        cover += (1 - cover) * a;
+      }
+      const edge = Math.min(1, Math.max(0, (0.5 - Math.hypot(x - 0.5, y - 0.5)) * 5));
+      const at = (j * pixels + i) * 4;
+      out.fill(Math.round(Math.min(1, tone) * BYTE), at, at + 3);
+      out[at + 3] = Math.round(cover * edge * edge * BYTE);
+    }
+  }
+  return out;
+}

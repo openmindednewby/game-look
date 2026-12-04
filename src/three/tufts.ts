@@ -1,5 +1,5 @@
 import { AddEquation, BufferGeometry, Color, CustomBlending, DataTexture, DoubleSide, Float32BufferAttribute, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, type Object3D, OneFactor, OneMinusSrcAlphaFactor, OrthographicCamera, RedFormat, RepeatWrapping, RGBAFormat, Scene, ShaderMaterial, type Texture, type WebGLRenderer, WebGLRenderTarget } from 'three';
-import { type BrushTile, type HairFan, paintBrushTile, paintHairFan, paintSprinkleTile, type SprinkleTile } from '../paint-tiles';
+import { type BrushTile, type CrackTile, type HairFan, paintBrushTile, paintCrackTile, paintHairFan, paintPuff, paintSprinkleTile, type PuffTile, type SprinkleTile } from '../paint-tiles';
 import type { TuftMesh } from '../tuft-math';
 import { HAZE_GLSL, type HazeUniforms } from './haze';
 
@@ -23,6 +23,20 @@ export function createBrushTexture(tile: BrushTile): DataTexture {
 export function createSprinkleTexture(tile: SprinkleTile): DataTexture {
   const t = new DataTexture(paintSprinkleTile(tile), tile.pixels, tile.pixels, RGBAFormat);
   Object.assign(t, { wrapS: RepeatWrapping, wrapT: RepeatWrapping, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, anisotropy: ANISOTROPY, needsUpdate: true });
+  return t;
+}
+
+/** The net of cracks as a repeating texture, for the `cracks` of `createModelledMaterial`. */
+export function createCrackTexture(tile: CrackTile): DataTexture {
+  const t = new DataTexture(paintCrackTile(tile), tile.pixels, tile.pixels, RGBAFormat);
+  Object.assign(t, { wrapS: RepeatWrapping, wrapT: RepeatWrapping, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, anisotropy: ANISOTROPY, needsUpdate: true });
+  return t;
+}
+
+/** A puff of smoke as a texture for path cards. */
+export function createPuffTexture(tile: PuffTile): DataTexture {
+  const t = new DataTexture(paintPuff(tile), tile.pixels, tile.pixels, RGBAFormat);
+  Object.assign(t, { minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true, needsUpdate: true });
   return t;
 }
 

@@ -78,8 +78,14 @@ const VERTEX = `
 attribute vec4 paint; attribute vec2 glowGloss; attribute vec2 air;
 uniform float uTime; uniform float uWind; uniform vec4 uWakeAt; uniform vec3 uWakeShape; uniform float uWakePower;
 varying vec3 vPaint; varying vec4 vLook; varying vec3 vWorld; varying vec3 vN;
+#ifdef CRACKS
+varying vec3 vRest; varying vec3 vRestN;
+#endif
 void main() {
   #include <beginnormal_vertex>
+  #ifdef CRACKS
+    vRest = position; vRestN = normal;
+  #endif
   #include <skinbase_vertex>
   #include <skinnormal_vertex>
   #include <defaultnormal_vertex>
@@ -105,6 +111,9 @@ void main() {
   #endif
   vWorld = (modelMatrix * w).xyz;
   vN = inverseTransformDirection(transformedNormal, viewMatrix);
+  #if defined(CRACKS) && CRACKS == 1
+    vRest = vWorld; vRestN = vN;
+  #endif
   vPaint = pow(paint.rgb, vec3(2.2));
   #ifdef USE_INSTANCING_COLOR
     vPaint *= instanceColor;
@@ -131,6 +140,9 @@ uniform vec3 uGlowNear;
 #endif
 #ifdef CORE
 uniform vec4 uCore[CORE]; uniform vec3 uCoreHot; uniform vec3 uCoreMiddle; uniform vec3 uCoreOuter; uniform float uCoreDetail;
+#endif
+#ifdef CRACKS
+uniform sampler2D uCracks; uniform vec4 uCrackShape; uniform vec3 uCrackHot; uniform vec3 uCrackWarm; uniform float uCrackPower; uniform float uCrackCrust; varying vec3 vRest; varying vec3 vRestN;
 #endif
 #ifdef SPRINKLE
 uniform sampler2D uSprinkle; uniform vec3 uSprinkleShape; uniform vec3 uPetalA; uniform vec3 uPetalB; uniform vec3 uBlade;
@@ -178,6 +190,12 @@ void main() {
     awake = mix(uGlowNear.x, uGlowNear.y, exp(-dot(toLamp.xz, toLamp.xz) / (uGlowNear.z * uGlowNear.z)));
   #endif
   c = mix(c, paint * uGlow * uGlowShare * max(awake, 1.0), vLook.x * min(awake, 1.0) * (0.72 + 0.28 * max(dot(n, -ray), 0.0)));
+  #ifdef CRACKS
+    vec3 rn = abs(vRestN); vec2 where = (rn.y > rn.x && rn.y > rn.z ? vRest.xz : (rn.x > rn.z ? vRest.zy : vRest.xy)) * uCrackShape.x; vec4 net = texture2D(uCracks, where);
+    float near = min(net.r, net.g * 1.7 + 0.06) + (net.a - 0.5) * 0.05; float live = smoothstep(1.0 - uCrackShape.z, 1.12 - uCrackShape.z, net.b + 0.12 * (uCrackPower - 1.0)); float wide = uCrackShape.y * (0.35 + 0.65 * live) * (0.6 + 0.4 * uCrackPower);
+    float gap = 1.0 - smoothstep(wide * 0.45, wide, near); float heart = 1.0 - smoothstep(0.0, wide * 0.6, near); float fire = live * uCrackPower * awake;
+    float crust = 1.0 - vLook.x; c *= 1.0 - uCrackCrust * vLook.x * smoothstep(0.1, 0.45, net.g + 0.3 * (net.a - 0.5)); gap *= crust; heart *= crust; fire *= 0.3 + 0.7 * crust; c *= 1.0 - 0.75 * gap; c += uCrackWarm * fire * (gap + uCrackShape.w * exp(-near * near / (wide * wide * 6.0))); c += uCrackHot * fire * heart;
+  #endif
   #ifdef CORE
     float dim = 1.0;
     for (int i = 0; i < CORE - 1; i++) {
@@ -201,6 +219,9 @@ export interface CoreLook { readonly points: number; readonly hot: string; reado
 
 export interface BrushLook { readonly map: Texture; readonly tilesPerMetre: number; readonly strength: number; readonly tint: string; readonly leanToTint: number }
 
+/** Cracks over a surface, a `live` share of them on fire; `space` is `model` for things that move or bend. */
+export interface CrackLook { readonly map: Texture; readonly tilesPerMetre: number; readonly width: number; readonly live: number; readonly halo: number; readonly hot: string; readonly hotStrength: number; readonly warm: string; readonly warmStrength: number; readonly space: 'world' | 'model'; readonly crustOnGlow?: number }
+
 /** Per-material settings: how much haze it takes, and self 1 for the thing that carries the lamp (it is lit evenly by its own light). */
 export interface ModelledOptions { readonly haze?: number; readonly self?: number; /** Own colour for covered corners, for a warm body in a cold scene. */ readonly deep?: string;
   readonly brush?: BrushLook;
@@ -209,18 +230,23 @@ export interface ModelledOptions { readonly haze?: number; readonly self?: numbe
   readonly glowNearLamp?: { readonly far: number; readonly near: number; readonly reach: number };
   readonly sprinkle?: SprinkleLook;
   readonly core?: CoreLook;
+  readonly cracks?: CrackLook;
   readonly twoSidedWithLightThrough?: number;
 }
 
 /** Material for models baked by game-assets bake-models (painted vertex colour, glow, gloss, occlusion, sway); works on plain, instanced and skinned meshes. */
 export function createModelledMaterial(light: ModelLight, haze: HazeUniforms, options: ModelledOptions = {}): ShaderMaterial {
-  const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, lights: true, uniforms: UniformsUtils.merge([UniformsLib.lights]), defines: { ...(options.brush ? { BRUSH: '' } : {}), ...(options.glowNearLamp ? { GLOW_NEAR: '' } : {}), ...(options.sprinkle ? { SPRINKLE: '' } : {}), ...(options.core ? { CORE: options.core.points } : {}), ...(options.twoSidedWithLightThrough === undefined ? {} : { THROUGH: '' }) } });
+  const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, lights: true, uniforms: UniformsUtils.merge([UniformsLib.lights]), defines: { ...(options.brush ? { BRUSH: '' } : {}), ...(options.glowNearLamp ? { GLOW_NEAR: '' } : {}), ...(options.sprinkle ? { SPRINKLE: '' } : {}), ...(options.cracks ? { CRACKS: options.cracks.space === 'world' ? 1 : 2 } : {}), ...(options.core ? { CORE: options.core.points } : {}), ...(options.twoSidedWithLightThrough === undefined ? {} : { THROUGH: '' }) } });
   Object.assign(material.uniforms, light.uniforms, haze, { uHazeScale: { value: options.haze ?? 1 }, uSelf: { value: options.self ?? 0 }, uRimShare: { value: options.rimShare ?? 1 }, uGlowShare: { value: options.glowShare ?? 1 } }, options.deep ? { uDeep: { value: new Color(options.deep) } } : {});
   if (options.brush) {Object.assign(material.uniforms, { uBrush: { value: options.brush.map }, uBrushShape: { value: new Vector3(options.brush.tilesPerMetre, options.brush.strength, options.brush.leanToTint) }, uBrushTint: { value: new Color(options.brush.tint) } });}
   if (options.glowNearLamp) {material.uniforms['uGlowNear'] = { value: new Vector3(options.glowNearLamp.far, options.glowNearLamp.near, options.glowNearLamp.reach) };}
   if (options.sprinkle) {
     const { map, tilesPerMetre, petals, glow, blade, bladeShare } = options.sprinkle;
     Object.assign(material.uniforms, { uSprinkle: { value: map }, uSprinkleShape: { value: new Vector3(tilesPerMetre, glow, bladeShare) }, uPetalA: { value: new Color(petals[0]) }, uPetalB: { value: new Color(petals[1]) }, uBlade: { value: new Color(blade) } });
+  }
+  if (options.cracks) {
+    const { map, tilesPerMetre, width, live, halo, hot, hotStrength, warm, warmStrength } = options.cracks;
+    Object.assign(material.uniforms, { uCracks: { value: map }, uCrackShape: { value: new Vector4(tilesPerMetre, width, live, halo) }, uCrackHot: { value: new Color(hot).multiplyScalar(hotStrength) }, uCrackWarm: { value: new Color(warm).multiplyScalar(warmStrength) }, uCrackPower: { value: 1 }, uCrackCrust: { value: options.cracks.crustOnGlow ?? 0 } });
   }
   if (options.core) {
     const { points, hot, hotStrength, middle, middleStrength, outer, detail } = options.core;
