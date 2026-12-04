@@ -169,13 +169,13 @@ void main() {
     float border = 1.0 - gloss; float toLine = border / max(fwidth(gloss), 1e-5); gloss = 0.0;
   #endif
   #ifdef FACETS
-    vec4 net = texture2D(uFacets, vWorld.xz * uFacetShape.x); float chip = fract(net.b * 7.31); float clear = smoothstep(70.0, 14.0, d); paint *= 1.0 + (net.b - 0.5) * uFacetShape.y * (0.25 + 0.75 * clear) + (net.a - 0.5) * 0.2 * clear;
-    n = normalize(n + vec3(net.b - 0.5, 0.0, chip - 0.5) * 0.5 * uFacetShape.z * clear); paint = mix(paint, uFacetLine, (1.0 - smoothstep(0.015, 0.06, net.r)) * uFacetShape.w);
+    vec4 net = texture2D(uFacets, vWorld.xz * uFacetShape.x); float clear = smoothstep(70.0, 14.0, d); paint *= 1.0 + (net.b - 0.5) * uFacetShape.y * (0.25 + 0.75 * clear) + (net.a - 0.5) * 0.2 * clear;
+    n = normalize(n + vec3(net.b - 0.5, 0.0, 0.5 - net.b) * 0.5 * uFacetShape.z * clear); paint = mix(paint, uFacetLine, (1.0 - smoothstep(0.015, 0.06, net.r)) * uFacetShape.w);
   #endif
   #ifdef BRUSH
     vec2 side = abs(n.x) > abs(n.z) ? vWorld.zy : vWorld.xy; vec2 at = (n.y > 0.55 ? vWorld.xz : side) * uBrushShape.x;
     
-    #ifdef SPRINKLE
+    #if defined(SPRINKLE) || defined(FACETS)
     float stroke = texture2D(uBrush, at).r * 2.0 - 1.0;
     #else
     float stroke = (texture2D(uBrush, at).r * 0.6 + texture2D(uBrush, at.yx * 3.7).r * 0.4) * 2.0 - 1.0;
