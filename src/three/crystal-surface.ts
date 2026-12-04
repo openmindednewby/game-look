@@ -91,17 +91,17 @@ export const GROUND_LIGHT = `  #ifdef FACETS
     vec3 hue = split(dot(vWorld.xz, vec2(0.83, 0.55)) * uFacetLight.z); c = mix(c, c * (0.45 + 0.95 * hue) + hue * 0.06, caught * uFacetLight.y);
     #endif
     #ifdef FROST
-    vec3 up = reflect(ray, n); c += uSky * bare * uFrost.w * (0.15 + pow(graze, 3.0)) * (0.4 + smoothstep(0.1, 0.5, up.y)); c += uKey * lit * (1.0 - bare) * 1.4 * step(0.985, fract(sin(dot(floor(vWorld.xz * 26.0), vec2(12.9898, 78.233))) * 43758.5453)) * smoothstep(16.0, 3.0, d);
+    vec3 up = reflect(ray, n); c += uSky * bare * uFrost.w * (0.15 + pow(graze, 3.0)) * (0.4 + smoothstep(0.1, 0.5, up.y)); if (d < 16.0) c += uKey * lit * (1.0 - bare) * 1.4 * step(0.985, fract(sin(dot(floor(vWorld.xz * 26.0), vec2(12.9898, 78.233))) * 43758.5453)) * smoothstep(16.0, 3.0, d);
     #endif
     #ifdef BANDS
-    float across = (dot(vWorld.xz, uBands.xy) + (net.b - 0.5) * uBandLight.w + uTime * uBandLight.y) / uBands.z; float run = dot(vWorld.xz, vec2(-uBands.y, uBands.x)); float lane = floor(across); float in1 = fract(across) / uBands.w;
+    float across = (dot(vWorld.xz, uBands.xy) + (net.b - 0.5) * uBandLight.w + uTime * uBandLight.y) / uBands.z; float run = dot(vWorld.xz, vec2(-uBands.y, uBands.x)); float lane = floor(across); float in1 = fract(across) / uBands.w; if (in1 < 1.0) {
     vec3 bow = split(0.8 * (1.0 - clamp(in1, 0.0, 1.0))); float lies = smoothstep(0.0, 0.12, in1) * smoothstep(1.0, 0.88, in1) * smoothstep(-0.5, 0.35, sin(run * uBandLight.z + lane * 2.4)) * (0.35 + 0.65 * lit);
-    c = mix(c, bow * (0.12 + 1.15 * dot(c, vec3(0.3, 0.5, 0.2))) + c * 0.22, lies * uBandLight.x);
+    c = mix(c, bow * (0.12 + 1.15 * dot(c, vec3(0.3, 0.5, 0.2))) + c * 0.22, lies * uBandLight.x); }
     #endif
     #ifdef CAST
-    vec2 rel = vWorld.xz - uWakeAt.xy; float far1 = length(rel); float turned = atan(dot(rel, vec2(-uWakeAt.w, uWakeAt.z)), dot(rel, uWakeAt.zw)) / 5.2 + 0.5; float blade = abs(fract(turned * 6.0) - 0.5) * 2.0;
+    vec2 rel = vWorld.xz - uWakeAt.xy; float far1 = length(rel); if (far1 < 6.0) { float turned = atan(dot(rel, vec2(-uWakeAt.w, uWakeAt.z)), dot(rel, uWakeAt.zw)) / 5.2 + 0.5; float blade = abs(fract(turned * 6.0) - 0.5) * 2.0;
     float thrown = exp(-far1 / uCast.y) * smoothstep(0.25, 0.9, far1) * smoothstep(0.0, 0.06, turned) * smoothstep(1.0, 0.94, turned) * smoothstep(1.0, 0.45, blade - 0.35 * exp(-far1));
-    vec3 ray6 = split(0.8 * clamp((floor(turned * 6.0) + 0.5) / 6.0, 0.0, 1.0)); c = mix(c, ray6 * (0.2 + 1.2 * dot(c, vec3(0.3, 0.5, 0.2))) + c * 0.2, clamp(thrown * uCast.x, 0.0, 1.0));
+    vec3 ray6 = split(0.8 * clamp((floor(turned * 6.0) + 0.5) / 6.0, 0.0, 1.0)); c = mix(c, ray6 * (0.2 + 1.2 * dot(c, vec3(0.3, 0.5, 0.2))) + c * 0.2, clamp(thrown * uCast.x, 0.0, 1.0)); }
     #endif
   #endif`;
 

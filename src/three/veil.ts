@@ -89,7 +89,7 @@ void main() {
     float paint = (y < 0.0 ? smoothstep(-0.22, -0.02, y) : mix(1.0, pow(1.0 - out1, 1.4) * shaft, smoothstep(0.06, 0.18, y))) * uBody;
     gl_FragColor = vec4(light * uOpacity, 1.0) * clamp(paint, 0.0, 1.0);
   #else
-    float shaft = 0.82 + 0.36 * soft(vec2(v * 11.0 + 5.0, 2.0)); vec3 light = mix(uHot * 1.4, prism((v * 0.5 + 0.36) / 0.84) * shaft * vec3(0.95, 0.9, 1.0), smoothstep(0.0, uTurned, u));
+    float shaft = 1.0 + 0.1 * sin(v * 23.0 + 1.0) + 0.08 * sin(v * 41.0); vec3 light = mix(uHot * 1.4, prism((v * 0.5 + 0.36) / 0.84) * shaft * vec3(0.95, 0.9, 1.0), smoothstep(0.0, uTurned, u));
     float paint = smoothstep(1.0, 0.86, abs(v)) * (1.0 - smoothstep(0.5, 1.0, u)) * uBody;
     gl_FragColor = vec4(light * uOpacity, 1.0) * paint;
   #endif
