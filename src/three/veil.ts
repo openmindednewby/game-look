@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, type Camera, Color, CustomBlending, DoubleSide, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector3 } from 'three';
+import { pathNeighbours, RING_WEAR } from '../ring-profile';
 import { steadyWidths } from '../trail-width';
 
 const VERTEX = `
@@ -25,6 +26,10 @@ float bolt(float v, float u, float i) {
   return (exp(-x * x * 900.0) * 1.8 + exp(-x * 9.0) * 0.28) * smoothstep(1.0, 0.45, u);
 }
 vec3 band(float h) { return clamp(abs(fract(h + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
+vec3 prism(float h) {
+  float k = clamp(h, 0.0, 1.0) * 5.0; vec3 c = mix(vec3(1.0, 0.06, 0.12), vec3(1.0, 0.36, 0.03), clamp(k, 0.0, 1.0));
+  c = mix(c, vec3(1.0, 0.8, 0.08), clamp(k - 1.0, 0.0, 1.0)); c = mix(c, vec3(0.06, 0.72, 0.3), clamp(k - 2.0, 0.0, 1.0)); c = mix(c, vec3(0.03, 0.3, 1.0), clamp(k - 3.0, 0.0, 1.0)); return mix(c, vec3(0.34, 0.06, 0.95), clamp(k - 4.0, 0.0, 1.0));
+}
 void main() {
   float u = vUv.x * uShown; float v = vUv.y;
   if (uSolid > 0.5) { gl_FragColor = vec4(1.0); return; }
@@ -53,8 +58,8 @@ void main() {
     vec2 round = vec2(cos(vUv.x * 6.2832), sin(vUv.x * 6.2832)); float y = v + 0.55;
     float tongue = cloud(round * 5.5 + uTime * 1.5) * 0.65 + cloud(round * 15.0 - uTime * 2.0) * 0.35; float torn = cloud(round * 3.1 + 20.0);
     float far = 0.12 + 1.5 * smoothstep(0.32, 0.78, tongue); float out1 = clamp(y / far, 0.0, 1.0);
-    vec3 blaze = mix(uHead, uEdge, smoothstep(0.1, 0.8, out1)); blaze = mix(blaze, uHot, smoothstep(0.2, 0.03, abs(y)) * smoothstep(0.3, 0.62, torn));
-    float paint = (y < 0.0 ? smoothstep(-0.3, -0.02, y) : 1.0 - smoothstep(0.35, 1.0, out1)) * (0.45 + 0.55 * smoothstep(0.25, 0.5, torn)) * uBody;
+    vec3 blaze = mix(uHead, uEdge, smoothstep(0.1, 0.8, out1)); blaze = mix(blaze, uHot, smoothstep(0.2, 0.03, abs(y)) * mix(${RING_WEAR.hotKeep.toFixed(3)}, 1.0, smoothstep(0.3, 0.62, torn)));
+    float paint = (y < 0.0 ? smoothstep(-0.3, -0.02, y) : 1.0 - smoothstep(0.35, 1.0, out1)) * mix(${RING_WEAR.coverKeep.toFixed(3)}, 1.0, smoothstep(0.25, 0.5, torn)) * uBody;
   #else
     float lick = cloud(vec2(u * 15.0 - uTime * 3.0, v * 1.5 + 4.0)); float fine = cloud(vec2(u * 34.0 - uTime * 5.0, v * 3.0 + 9.0)); float x = abs(v + 0.5 * (lick - 0.5) * smoothstep(0.0, 0.3, u));
     float heart = smoothstep(0.4, 0.08, x + 0.14 * fine) * smoothstep(0.85, 0.1, u); float middle = smoothstep(0.8, 0.3, x + 0.3 * (fine - 0.3));
@@ -62,6 +67,21 @@ void main() {
     float paint = smoothstep(1.0, 0.8, abs(v) + fine * (0.12 + 0.5 * u)) * min(1.0, fade * 1.7) * uBody;
   #endif
   gl_FragColor = vec4(blaze * uOpacity, 1.0) * paint;
+#elif WEAVE == 5
+  #ifdef CLOSED
+    float y = v + 0.6; float big = abs(fract(vUv.x * 13.0) - 0.5) * 2.0; float small = abs(fract(vUv.x * 31.0 + 0.3) - 0.5) * 2.0;
+    float far = 0.34 + 1.2 * pow(big, 2.2) * (0.55 + 0.45 * sin(vUv.x * 18.8496 + 1.0)) + 0.4 * small * small; float out1 = clamp(y / far, 0.0, 1.0);
+    vec3 light = mix(uHot, prism(1.0 - out1) * (0.6 + 0.35 * step(0.5, fract(vUv.x * 13.0))), smoothstep(0.04, 0.14, y));
+    float paint = (y < 0.0 ? smoothstep(-0.3, -0.04, y) : 1.0 - smoothstep(0.82, 1.0, out1)) * uBody;
+    gl_FragColor = vec4(light * uOpacity, 1.0) * paint;
+  #else
+    float apart = smoothstep(0.0, uTurned, u); float bend = 0.22 * uStrands * sin(u * 7.0 - uTime * 2.2) * apart; float x = v + bend * (1.0 - v * v);
+    float fold = 0.5 + 0.5 * sin(x * 4.5 + uStrands * (u * 13.0 - uTime * 3.0 + 1.6 * sin(u * 6.0 + x * 2.0))); float thread = pow(0.5 + 0.5 * sin(x * 21.0 + uStrands * 2.5 * sin(u * 9.0 - uTime * 1.6)), 5.0);
+    vec3 light = prism(x * 0.5 + 0.5) * (0.4 + 0.42 * fold); light += (0.12 + 0.6 * light) * thread * 0.5;
+    float heart = exp(-x * x / mix(1.6, 0.02, sqrt(apart))) * (1.0 - 0.85 * apart); light = mix(light, mix(uHead, uHot, smoothstep(0.02, 0.2, u)), clamp(heart * 1.25, 0.0, 1.0)); light = mix(light, uEdge, smoothstep(0.8, 0.98, abs(v)) * 0.8);
+    float open = smoothstep(0.0, 0.5, fold + thread * 0.6 + 1.0 - 1.5 * u * u); float paint = smoothstep(1.0, 0.94, abs(v)) * pow(1.0 - u, 0.4) * mix(1.0, open, 0.6) * uBody;
+    gl_FragColor = vec4(light * uOpacity, 1.0) * paint;
+  #endif
 #else
   float sheet = edge * (0.24 + 0.14 * sin(v * 9.0 + u * 14.0 - uTime * 4.0) + 0.1 * sin(v * 21.0 - u * 9.0));
   float s = 0.0;
@@ -72,8 +92,8 @@ void main() {
   gl_FragColor *= smoothstep(0.0, max(uFadeIn, 1e-4), vUv.x);
 }`;
 
-export type VeilWeave = 'silk' | 'arc' | 'smoke' | 'split' | 'blaze';
-const WEAVES: readonly VeilWeave[] = ['silk', 'arc', 'smoke', 'split', 'blaze'];
+export type VeilWeave = 'silk' | 'arc' | 'smoke' | 'split' | 'blaze' | 'spectrum';
+const WEAVES: readonly VeilWeave[] = ['silk', 'arc', 'smoke', 'split', 'blaze', 'spectrum'];
 
 export interface VeilLook {
   readonly weave?: VeilWeave;
@@ -85,10 +105,10 @@ export interface VeilLook {
   /** Share of the sheet that covers what is behind it, so it also reads on a bright ground; 0 is pure light. */
   readonly body?: number;
   readonly endColorAt?: number;
-  /** For `blaze`: the colour along the middle and along both edges; `head` lies between them. */
+  /** For `blaze` and `spectrum`: the colour along the middle and along both edges. */
   readonly hot?: string;
   readonly edge?: string;
-  /** For `blaze`: a ring, whose last point is its first one again. */
+  /** For `blaze` and `spectrum`: a ring, whose last point is its first one again. */
   readonly closed?: boolean;
 }
 
@@ -140,8 +160,9 @@ export function createVeil(look: VeilLook, segments: number): Veil {
       const wanted = points.map((_, i) => halfWidth((i / segments) * shown.value));
       const half = screen ? evenOnScreen(points, wanted, screen) : wanted;
       points.forEach((p, i) => {
-        const a = points[Math.max(0, i - 1)] ?? p;
-        const b = points[Math.min(segments, i + 1)] ?? p;
+        const [before, after] = pathNeighbours(i, n, look.closed ?? false);
+        const a = points[before] ?? p;
+        const b = points[after] ?? p;
         if (eye) {
           side.subVectors(b, a).cross(toEye.subVectors(eye, p)).normalize().multiplyScalar(half[i] ?? 0);
           position.setXYZ(i * 2, p.x + side.x, p.y + side.y, p.z + side.z);

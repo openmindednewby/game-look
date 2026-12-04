@@ -147,6 +147,15 @@ uniform vec4 uCore[CORE]; uniform vec3 uCoreHot; uniform vec3 uCoreMiddle; unifo
 #ifdef CRACKS
 uniform sampler2D uCracks; uniform vec4 uCrackShape; uniform vec3 uCrackHot; uniform vec3 uCrackWarm; uniform float uCrackPower; uniform float uCrackCrust; varying vec3 vRest; varying vec3 vRestN;
 #endif
+#if defined(CRYSTAL) || defined(FACETS)
+vec3 split(float h) { return clamp(abs(fract(h + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
+#endif
+#ifdef CRYSTAL
+uniform vec3 uGemHigh; uniform vec3 uGemLow; uniform vec3 uGemDeep; uniform vec3 uGemLine; uniform vec4 uGemShape; uniform vec3 uGemInside;
+#endif
+#ifdef FACETS
+uniform sampler2D uFacets; uniform vec4 uFacetShape; uniform vec4 uFacetLight; uniform vec3 uFacetLine;
+#endif
 #ifdef SPRINKLE
 uniform sampler2D uSprinkle; uniform vec3 uSprinkleShape; uniform vec3 uPetalA; uniform vec3 uPetalB; uniform vec3 uBlade;
 #endif
@@ -156,6 +165,13 @@ void main() {
   vec3 ray = vWorld - cameraPosition; float d = length(ray); ray /= d;
   vec3 n = normalize(vN + vec3(0.0, 1e-4, 0.0)); float open = vLook.z; float gloss = vLook.y;
   vec3 paint = vPaint;
+  #ifdef CRYSTAL
+    float border = 1.0 - gloss; float toLine = border / max(fwidth(gloss), 1e-5); gloss = 0.0;
+  #endif
+  #ifdef FACETS
+    vec4 net = texture2D(uFacets, vWorld.xz * uFacetShape.x); float chip = fract(net.b * 7.31); float clear = smoothstep(70.0, 14.0, d); paint *= 1.0 + (net.b - 0.5) * uFacetShape.y * (0.25 + 0.75 * clear) + (net.a - 0.5) * 0.2 * clear;
+    n = normalize(n + vec3(net.b - 0.5, 0.0, chip - 0.5) * 0.5 * uFacetShape.z * clear); paint = mix(paint, uFacetLine, (1.0 - smoothstep(0.015, 0.06, net.r)) * uFacetShape.w);
+  #endif
   #ifdef BRUSH
     vec2 side = abs(n.x) > abs(n.z) ? vWorld.zy : vWorld.xy; vec2 at = (n.y > 0.55 ? vWorld.xz : side) * uBrushShape.x;
     
@@ -183,16 +199,34 @@ void main() {
   vec3 lamp = uLampColor * max(dot(n, toLamp * inversesqrt(l2 + 0.01)) * 0.6 + 0.4, 0.0) / (1.0 + l2 / (uLampReach * uLampReach) * 4.0);
   lamp = mix(lamp, min(uLampColor, vec3(3.2)) * (0.1 + 0.04 * n.y), uSelf);
   vec3 c = paint * (uKey * lit * mix(0.45, 1.0, open) + fill + lamp);
+  #ifdef CRYSTAL
+    vec3 bent = refract(ray, n, 0.7); vec3 at1 = vWorld * uGemInside.x; float p1 = fract(dot(bent, vec3(1.9, 1.1, -1.6)) + dot(at1, vec3(0.37, 0.11, 0.29))); float p2 = fract(dot(bent, vec3(-1.3, 2.3, 1.2)) - dot(at1, vec3(0.21, 0.17, -0.33)));
+    float plane = smoothstep(0.46, 0.54, p1) * smoothstep(1.0, 0.94, p1); float plane2 = smoothstep(0.6, 0.66, p2) * smoothstep(1.0, 0.95, p2); float sliver = smoothstep(0.36, 0.45, p1) * smoothstep(0.54, 0.47, p1);
+    c *= mix(1.0, 0.62 + 0.62 * plane + 0.5 * plane2, uGemInside.y); c += split(p2 * 0.9) * sliver * uGemInside.z * (0.3 + 0.7 * open);
+    float behind = 0.35 + 0.65 * pow(max(dot(ray, uKeyDir) * 0.5 + 0.5, 0.0), 3.0); c += paint * vLook.x * uGemShape.y * behind;
+  #endif
   float graze = 1.0 - max(dot(n, -ray), 0.0);
+  #ifdef CRYSTAL
+    vec3 back = reflect(ray, n); vec3 sky = mix(uGemLow, uGemHigh, smoothstep(0.05, 0.75, back.y)); sky = mix(uGemDeep, sky, smoothstep(-0.25, 0.06, back.y)); sky += uKey * (smoothstep(0.93, 0.97, dot(back, uKeyDir)) * 1.6 + 0.35 * smoothstep(0.02, 0.0, abs(back.y - 0.32 - 0.2 * back.x) - 0.04));
+    c = mix(c, sky * mix(0.5, 1.0, open), clamp(uGemShape.z + (1.0 - uGemShape.z) * pow(graze, 3.0), 0.0, 0.9) * uGemShape.w);
+    float wide = clamp(uGemShape.x * 640.0 / d, 1.1, 7.0); c = mix(c, uGemLine * (0.55 + 0.6 * max(facing * 0.5 + 0.5, lit)), (1.0 - smoothstep(wide * 0.45, wide, toLine)) * smoothstep(0.0, 0.02, 1.0 - border) * (0.35 + 0.6 * smoothstep(90.0, 10.0, d)) * smoothstep(3.0, 16.0, toLine / max(border, 1e-3)));
+  #endif
   float edge = smoothstep(0.45, 0.95, graze) * (0.35 + 0.65 * max(dot(n, uSunDir) * 0.5 + 0.5, 0.0)) * (0.4 + 0.6 * max(n.y, 0.0));
   c += uRim * uRimShare * edge * open * (paint * 0.7 + 0.3);
   vec3 h = normalize(uKeyDir - ray);
   c += uKey * lit * gloss * gloss * 0.55 * pow(max(dot(n, h), 0.0), mix(10.0, 70.0, gloss));
+  #ifdef FACETS
+    c += uKey * lit * uFacetLight.x * smoothstep(0.965, 0.995, dot(n, h)) * smoothstep(0.02, 0.1, net.r);
+    vec4 wider = texture2D(uFacets, vWorld.xz * uFacetShape.x * uFacetLight.w + 0.37); float caught = smoothstep(0.66, 0.7, wider.b) * smoothstep(0.02, 0.12, wider.r) * (0.4 + 0.6 * net.b);
+    vec3 hue = split(dot(vWorld.xz, vec2(0.83, 0.55)) * uFacetLight.z); c = mix(c, c * (0.45 + 0.95 * hue) + hue * 0.06, caught * uFacetLight.y);
+  #endif
   float awake = 1.0;
   #ifdef GLOW_NEAR
     awake = mix(uGlowNear.x, uGlowNear.y, exp(-dot(toLamp.xz, toLamp.xz) / (uGlowNear.z * uGlowNear.z)));
   #endif
+  #ifndef CRYSTAL
   c = mix(c, paint * uGlow * uGlowShare * max(awake, 1.0), vLook.x * min(awake, 1.0) * (0.72 + 0.28 * max(dot(n, -ray), 0.0)));
+  #endif
   #ifdef CRACKS
     vec3 rn = abs(vRestN); vec2 where = (rn.y > rn.x && rn.y > rn.z ? vRest.xz : (rn.x > rn.z ? vRest.zy : vRest.xy)) * uCrackShape.x; vec4 net = texture2D(uCracks, where);
     float near = min(net.r, net.g * 1.7 + 0.06) + (net.a - 0.5) * 0.05; float live = smoothstep(1.0 - uCrackShape.z, 1.12 - uCrackShape.z, net.b + 0.12 * (uCrackPower - 1.0)); float wide = uCrackShape.y * (0.35 + 0.65 * live) * (0.6 + 0.4 * uCrackPower);
@@ -225,6 +259,16 @@ export interface BrushLook { readonly map: Texture; readonly tilesPerMetre: numb
 /** Cracks over a surface, a `live` share of them on fire; `space` is `model` for things that move or bend. */
 export interface CrackLook { readonly map: Texture; readonly tilesPerMetre: number; readonly width: number; readonly live: number; readonly halo: number; readonly hot: string; readonly hotStrength: number; readonly warm: string; readonly warmStrength: number; readonly space: 'world' | 'model'; readonly crustOnGlow?: number }
 
+export interface CrystalLook {
+  readonly high: string; readonly low: string; readonly deep: string;
+  readonly line: string; readonly lineStrength: number; readonly lineWidth: number;
+  readonly through: number;
+  readonly mirror: number; readonly mirrorShare: number;
+  readonly planesPerMetre: number; readonly planes: number; readonly split: number;
+}
+
+export interface FacetLook { readonly map: Texture; readonly tilesPerMetre: number; readonly tone: number; readonly tilt: number; readonly line: string; readonly lineShare: number; readonly glint: number; readonly split: number; readonly splitPerMetre: number; readonly patchScale: number }
+
 /** Per-material settings: how much haze it takes, and self 1 for the thing that carries the lamp (it is lit evenly by its own light). */
 export interface ModelledOptions { readonly haze?: number; readonly self?: number; /** Own colour for covered corners, for a warm body in a cold scene. */ readonly deep?: string;
   readonly brush?: BrushLook;
@@ -234,12 +278,14 @@ export interface ModelledOptions { readonly haze?: number; readonly self?: numbe
   readonly sprinkle?: SprinkleLook;
   readonly core?: CoreLook;
   readonly cracks?: CrackLook;
+  readonly crystal?: CrystalLook;
+  readonly facets?: FacetLook;
   readonly twoSidedWithLightThrough?: number;
 }
 
 /** Material for models baked by game-assets bake-models (painted vertex colour, glow, gloss, occlusion, sway); works on plain, instanced and skinned meshes. */
 export function createModelledMaterial(light: ModelLight, haze: HazeUniforms, options: ModelledOptions = {}): ShaderMaterial {
-  const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, lights: true, uniforms: UniformsUtils.merge([UniformsLib.lights]), defines: { ...(options.brush ? { BRUSH: '' } : {}), ...(options.glowNearLamp ? { GLOW_NEAR: '' } : {}), ...(options.sprinkle ? { SPRINKLE: '' } : {}), ...(options.cracks ? { CRACKS: options.cracks.space === 'world' ? 1 : 2 } : {}), ...(options.core ? { CORE: options.core.points } : {}), ...(options.twoSidedWithLightThrough === undefined ? {} : { THROUGH: '' }) } });
+  const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, lights: true, uniforms: UniformsUtils.merge([UniformsLib.lights]), defines: { ...(options.brush ? { BRUSH: '' } : {}), ...(options.glowNearLamp ? { GLOW_NEAR: '' } : {}), ...(options.sprinkle ? { SPRINKLE: '' } : {}), ...(options.cracks ? { CRACKS: options.cracks.space === 'world' ? 1 : 2 } : {}), ...(options.core ? { CORE: options.core.points } : {}), ...(options.crystal ? { CRYSTAL: '' } : {}), ...(options.facets ? { FACETS: '' } : {}), ...(options.twoSidedWithLightThrough === undefined ? {} : { THROUGH: '' }) } });
   Object.assign(material.uniforms, light.uniforms, haze, { uHazeScale: { value: options.haze ?? 1 }, uSelf: { value: options.self ?? 0 }, uRimShare: { value: options.rimShare ?? 1 }, uGlowShare: { value: options.glowShare ?? 1 } }, options.deep ? { uDeep: { value: new Color(options.deep) } } : {});
   if (options.brush) {Object.assign(material.uniforms, { uBrush: { value: options.brush.map }, uBrushShape: { value: new Vector3(options.brush.tilesPerMetre, options.brush.strength, options.brush.leanToTint) }, uBrushTint: { value: new Color(options.brush.tint) } });}
   if (options.glowNearLamp) {material.uniforms['uGlowNear'] = { value: new Vector3(options.glowNearLamp.far, options.glowNearLamp.near, options.glowNearLamp.reach) };}
@@ -250,6 +296,14 @@ export function createModelledMaterial(light: ModelLight, haze: HazeUniforms, op
   if (options.cracks) {
     const { map, tilesPerMetre, width, live, halo, hot, hotStrength, warm, warmStrength } = options.cracks;
     Object.assign(material.uniforms, { uCracks: { value: map }, uCrackShape: { value: new Vector4(tilesPerMetre, width, live, halo) }, uCrackHot: { value: new Color(hot).multiplyScalar(hotStrength) }, uCrackWarm: { value: new Color(warm).multiplyScalar(warmStrength) }, uCrackPower: { value: 1 }, uCrackCrust: { value: options.cracks.crustOnGlow ?? 0 } });
+  }
+  if (options.crystal) {
+    const g = options.crystal;
+    Object.assign(material.uniforms, { uGemHigh: { value: new Color(g.high) }, uGemLow: { value: new Color(g.low) }, uGemDeep: { value: new Color(g.deep) }, uGemLine: { value: new Color(g.line).multiplyScalar(g.lineStrength) }, uGemShape: { value: new Vector4(g.lineWidth, g.through, g.mirror, g.mirrorShare) }, uGemInside: { value: new Vector3(g.planesPerMetre, g.planes, g.split) } });
+  }
+  if (options.facets) {
+    const f = options.facets;
+    Object.assign(material.uniforms, { uFacets: { value: f.map }, uFacetShape: { value: new Vector4(f.tilesPerMetre, f.tone, f.tilt, f.lineShare) }, uFacetLight: { value: new Vector4(f.glint, f.split, f.splitPerMetre, f.patchScale) }, uFacetLine: { value: new Color(f.line) } });
   }
   if (options.core) {
     const { points, hot, hotStrength, middle, middleStrength, outer, detail } = options.core;
