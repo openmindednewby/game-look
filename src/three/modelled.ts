@@ -129,6 +129,9 @@ uniform float uThrough;
 #ifdef GLOW_NEAR
 uniform vec3 uGlowNear;
 #endif
+#ifdef CORE
+uniform vec4 uCore[CORE]; uniform vec3 uCoreHot; uniform vec3 uCoreMiddle; uniform vec3 uCoreOuter; uniform float uCoreDetail;
+#endif
 #ifdef SPRINKLE
 uniform sampler2D uSprinkle; uniform vec3 uSprinkleShape; uniform vec3 uPetalA; uniform vec3 uPetalB; uniform vec3 uBlade;
 #endif
@@ -175,6 +178,15 @@ void main() {
     awake = mix(uGlowNear.x, uGlowNear.y, exp(-dot(toLamp.xz, toLamp.xz) / (uGlowNear.z * uGlowNear.z)));
   #endif
   c = mix(c, paint * uGlow * uGlowShare * max(awake, 1.0), vLook.x * min(awake, 1.0) * (0.72 + 0.28 * max(dot(n, -ray), 0.0)));
+  #ifdef CORE
+    float dim = 1.0;
+    for (int i = 0; i < CORE - 1; i++) {
+      vec3 from = cross(uCore[i].xyz - cameraPosition, ray); vec3 step = cross(uCore[i + 1].xyz - cameraPosition, ray) - from; float k = clamp(-dot(from, step) / (dot(step, step) + 1e-6), 0.0, 1.0);
+      vec3 miss = from + step * k; float wide = mix(uCore[i].w, uCore[i + 1].w, k); dim = min(dim, 1.0 - exp(-dot(miss, miss) / (wide * wide)));
+    }
+    float deep = 1.0 - dim; vec3 veined = mix(vec3(1.0), paint * paint, uCoreDetail);
+    c = mix(c * uCoreOuter, uCoreMiddle * veined, smoothstep(0.08, 0.5, deep)); c = mix(c, uCoreHot * mix(vec3(1.0), veined, 0.8), smoothstep(0.55, 1.0, deep));
+  #endif
   #ifdef SPRINKLE
     c = mix(c, mix(uPetalA, uPetalB, bed.g) * uSprinkleShape.y, bed.r);
   #endif
@@ -183,6 +195,9 @@ void main() {
 }`;
 
 export interface SprinkleLook { readonly map: Texture; readonly tilesPerMetre: number; readonly petals: readonly [string, string]; readonly glow: number; readonly blade: string; readonly bladeShare: number }
+
+/** Light inside a body: one glowing line through 2 or more points, seen through the surface. */
+export interface CoreLook { readonly points: number; readonly hot: string; readonly hotStrength: number; readonly middle: string; readonly middleStrength: number; readonly outer: string; readonly detail: number }
 
 export interface BrushLook { readonly map: Texture; readonly tilesPerMetre: number; readonly strength: number; readonly tint: string; readonly leanToTint: number }
 
@@ -193,12 +208,13 @@ export interface ModelledOptions { readonly haze?: number; readonly self?: numbe
   readonly glowShare?: number;
   readonly glowNearLamp?: { readonly far: number; readonly near: number; readonly reach: number };
   readonly sprinkle?: SprinkleLook;
+  readonly core?: CoreLook;
   readonly twoSidedWithLightThrough?: number;
 }
 
 /** Material for models baked by game-assets bake-models (painted vertex colour, glow, gloss, occlusion, sway); works on plain, instanced and skinned meshes. */
 export function createModelledMaterial(light: ModelLight, haze: HazeUniforms, options: ModelledOptions = {}): ShaderMaterial {
-  const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, lights: true, uniforms: UniformsUtils.merge([UniformsLib.lights]), defines: { ...(options.brush ? { BRUSH: '' } : {}), ...(options.glowNearLamp ? { GLOW_NEAR: '' } : {}), ...(options.sprinkle ? { SPRINKLE: '' } : {}), ...(options.twoSidedWithLightThrough === undefined ? {} : { THROUGH: '' }) } });
+  const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, lights: true, uniforms: UniformsUtils.merge([UniformsLib.lights]), defines: { ...(options.brush ? { BRUSH: '' } : {}), ...(options.glowNearLamp ? { GLOW_NEAR: '' } : {}), ...(options.sprinkle ? { SPRINKLE: '' } : {}), ...(options.core ? { CORE: options.core.points } : {}), ...(options.twoSidedWithLightThrough === undefined ? {} : { THROUGH: '' }) } });
   Object.assign(material.uniforms, light.uniforms, haze, { uHazeScale: { value: options.haze ?? 1 }, uSelf: { value: options.self ?? 0 }, uRimShare: { value: options.rimShare ?? 1 }, uGlowShare: { value: options.glowShare ?? 1 } }, options.deep ? { uDeep: { value: new Color(options.deep) } } : {});
   if (options.brush) {Object.assign(material.uniforms, { uBrush: { value: options.brush.map }, uBrushShape: { value: new Vector3(options.brush.tilesPerMetre, options.brush.strength, options.brush.leanToTint) }, uBrushTint: { value: new Color(options.brush.tint) } });}
   if (options.glowNearLamp) {material.uniforms['uGlowNear'] = { value: new Vector3(options.glowNearLamp.far, options.glowNearLamp.near, options.glowNearLamp.reach) };}
@@ -206,11 +222,21 @@ export function createModelledMaterial(light: ModelLight, haze: HazeUniforms, op
     const { map, tilesPerMetre, petals, glow, blade, bladeShare } = options.sprinkle;
     Object.assign(material.uniforms, { uSprinkle: { value: map }, uSprinkleShape: { value: new Vector3(tilesPerMetre, glow, bladeShare) }, uPetalA: { value: new Color(petals[0]) }, uPetalB: { value: new Color(petals[1]) }, uBlade: { value: new Color(blade) } });
   }
+  if (options.core) {
+    const { points, hot, hotStrength, middle, middleStrength, outer, detail } = options.core;
+    Object.assign(material.uniforms, { uCore: { value: Array.from({ length: points }, () => new Vector4(0, 0, 0, 1)) }, uCoreHot: { value: new Color(hot).multiplyScalar(hotStrength) }, uCoreMiddle: { value: new Color(middle).multiplyScalar(middleStrength) }, uCoreOuter: { value: new Color(outer) }, uCoreDetail: { value: detail } });
+  }
   if (options.twoSidedWithLightThrough !== undefined) {
     material.side = DoubleSide;
     material.uniforms['uThrough'] = { value: options.twoSidedWithLightThrough };
   }
   return material;
+}
+
+/** Puts the glowing points of a material made with `core` at their places in the world. */
+export function placeCore(material: ShaderMaterial, points: readonly { readonly at: Vector3; readonly radius: number }[]): void {
+  const slots = material.uniforms['uCore']?.value as Vector4[] | undefined;
+  points.forEach(({ at, radius }, i) => slots?.[i]?.set(at.x, at.y, at.z, radius));
 }
 
 /** Renames the glTF attributes of a baked model to the names the modelled material reads; with a node matrix the packed positions are unpacked into metres. */
