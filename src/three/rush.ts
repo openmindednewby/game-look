@@ -1,25 +1,33 @@
 import { AddEquation, AdditiveBlending, BufferGeometry, Color, CustomBlending, DetachedBindMode, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, SkinnedMesh, type Vector3 } from 'three';
 
-export interface FlakeLook { readonly base: string; readonly tip: string; readonly glow: number }
+export interface FlakeLook { readonly base: string; readonly tip: string; readonly glow: number; readonly shape?: 'petal' | 'chip' }
 
 export interface Flake { readonly matrix: Matrix4; readonly tone: Color }
 
 export interface Flakes { readonly mesh: InstancedMesh<BufferGeometry, ShaderMaterial>; write(flakes: readonly Flake[]): void }
 
+const PETAL = { position: [0, -0.5, 0.1, -0.17, -0.22, 0.08, 0.17, -0.22, 0.08, 0, -0.1, -0.06, -0.31, 0.12, 0.09, 0.31, 0.12, 0.09, -0.2, 0.38, 0.16, 0.2, 0.38, 0.16, 0, 0.5, 0.24, 0, 0.2, -0.03], index: [0, 3, 1, 0, 2, 3, 1, 3, 4, 3, 2, 5, 3, 9, 4, 3, 5, 9, 4, 9, 6, 9, 5, 7, 6, 9, 8, 9, 7, 8] };
+const CHIP = { position: [-0.1, -0.5, 0, 0.34, -0.2, 0.05, 0.22, 0.38, 0, -0.12, 0.5, 0.04, -0.36, 0.06, 0, 0.02, 0.02, 0.2, 0, 0, -0.16], index: [0, 1, 5, 1, 2, 5, 2, 3, 5, 3, 4, 5, 4, 0, 5, 1, 0, 6, 2, 1, 6, 3, 2, 6, 4, 3, 6, 0, 4, 6] };
+
 /** Many small curved petals or chips in one draw; a petal is 1 long along y and bends toward z. */
 export function createFlakes(look: FlakeLook, capacity: number): Flakes {
   const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute([0, -0.5, 0.1, -0.17, -0.22, 0.08, 0.17, -0.22, 0.08, 0, -0.1, -0.06, -0.31, 0.12, 0.09, 0.31, 0.12, 0.09, -0.2, 0.38, 0.16, 0.2, 0.38, 0.16, 0, 0.5, 0.24, 0, 0.2, -0.03], 3));
-  g.setIndex([0, 3, 1, 0, 2, 3, 1, 3, 4, 3, 2, 5, 3, 9, 4, 3, 5, 9, 4, 9, 6, 9, 5, 7, 6, 9, 8, 9, 7, 8]);
+  const { position, index } = look.shape === 'chip' ? CHIP : PETAL;
+  g.setAttribute('position', new Float32BufferAttribute(position, 3));
+  g.setIndex(index);
   const material = new ShaderMaterial({
-    side: DoubleSide,
+    side: DoubleSide, defines: look.shape === 'chip' ? { CHIP: '' } : {},
     uniforms: { uBase: { value: new Color(look.base) }, uTip: { value: new Color(look.tip) }, uGlow: { value: look.glow } },
     vertexShader: `
-varying vec3 vTone; varying vec2 vT; varying float vLit;
-void main() { vTone = instanceColor; vT = vec2(position.x, position.y + 0.5); vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vLit = abs(normalize(mat3(instanceMatrix) * vec3(position.x * 1.4, 0.3, 1.0)).y); gl_Position = projectionMatrix * viewMatrix * w; }`,
+varying vec3 vTone; varying vec2 vT; varying float vLit; varying vec3 vAt;
+void main() { vTone = instanceColor; vT = vec2(position.x, position.y + 0.5); vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vAt = w.xyz; vLit = abs(normalize(mat3(instanceMatrix) * vec3(position.x * 1.4, 0.3, 1.0)).y); gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `
-uniform vec3 uBase; uniform vec3 uTip; uniform float uGlow; varying vec3 vTone; varying vec2 vT; varying float vLit;
-void main() { float rib = 1.0 - 0.35 * exp(-vT.x * vT.x * 900.0); gl_FragColor = vec4(mix(uBase, uTip, smoothstep(0.0, 0.8, vT.y)) * vTone * uGlow * rib * (0.4 + 0.6 * vLit), 1.0); }`,
+uniform vec3 uBase; uniform vec3 uTip; uniform float uGlow; varying vec3 vTone; varying vec2 vT; varying float vLit; varying vec3 vAt;
+void main() {
+  #ifdef CHIP
+    float face = abs(normalize(cross(dFdx(vAt), dFdy(vAt))).y); gl_FragColor = vec4(mix(uBase, uTip, vT.y) * vTone * uGlow * (0.25 + 0.95 * face * face), 1.0); return;
+  #endif
+  float rib = 1.0 - 0.35 * exp(-vT.x * vT.x * 900.0); gl_FragColor = vec4(mix(uBase, uTip, smoothstep(0.0, 0.8, vT.y)) * vTone * uGlow * rib * (0.4 + 0.6 * vLit), 1.0); }`,
   });
   const mesh = new InstancedMesh(g, material, capacity);
   mesh.setColorAt(0, new Color());
