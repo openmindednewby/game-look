@@ -93,6 +93,18 @@ void main() {
     float paint = smoothstep(1.0, 0.86, abs(v)) * (1.0 - smoothstep(0.5, 1.0, u)) * uBody;
     gl_FragColor = vec4(light * uOpacity, 1.0) * paint;
   #endif
+#elif WEAVE == 7
+  #ifdef CLOSED
+    vec2 round = vec2(cos(vUv.x * 6.2832), sin(vUv.x * 6.2832)); float y = v + 0.6; float blown = soft(round * 2.3 + 3.0) * 0.6 + soft(round * 9.0 + vec2(1.0, uTime * 2.0)) * 0.4; float out1 = clamp(y / (0.3 + 1.3 * blown), 0.0, 1.0);
+    float threads = 0.55 + 0.45 * sin(y * 34.0 + blown * 9.0); vec3 light = mix(uHot, mix(uHead, uEdge, out1), smoothstep(0.03, 0.2, y));
+    float paint = (y < 0.0 ? smoothstep(-0.2, -0.02, y) : mix(1.0, pow(1.0 - out1, 1.2) * mix(1.0, threads, 0.6), smoothstep(0.05, 0.2, y))) * uBody;
+  #else
+    float wave = sin(v * 2.6 + u * 17.0 - uTime * 6.0) * 0.6 + 0.4 * sin(v * 6.5 - u * 11.0 + uTime * 3.0); vec3 light = c * (0.75 + 0.45 * wave);
+    light = mix(light, uHot, (smoothstep(0.35, 0.0, abs(v + 0.25 * wave * u)) * 0.75 + 0.3 * smoothstep(0.7, 1.0, wave)) * (1.0 - smoothstep(0.0, 0.75, u)));
+    light = mix(light, uEdge, smoothstep(0.74, 0.8, abs(v)) * smoothstep(1.0, 0.5, u)); float torn = cloud(vec2(u * 8.0 - uTime * 0.6, v * 2.4 + 5.0));
+    float paint = smoothstep(1.0, 0.93, abs(v)) * smoothstep(0.0, 0.2, 1.12 - u - 0.55 * torn * smoothstep(0.3, 1.0, u)) * smoothstep(1.0, 0.9, u) * uBody;
+  #endif
+  gl_FragColor = vec4(light * uOpacity, 1.0) * clamp(paint, 0.0, 1.0);
 #else
   float sheet = edge * (0.24 + 0.14 * sin(v * 9.0 + u * 14.0 - uTime * 4.0) + 0.1 * sin(v * 21.0 - u * 9.0));
   float s = 0.0;
@@ -103,8 +115,8 @@ void main() {
   gl_FragColor *= smoothstep(0.0, max(uFadeIn, 1e-4), vUv.x);
 }`;
 
-export type VeilWeave = 'silk' | 'arc' | 'smoke' | 'split' | 'blaze' | 'spectrum' | 'bow';
-const WEAVES: readonly VeilWeave[] = ['silk', 'arc', 'smoke', 'split', 'blaze', 'spectrum', 'bow'];
+export type VeilWeave = 'silk' | 'arc' | 'smoke' | 'split' | 'blaze' | 'spectrum' | 'bow' | 'cloth';
+const WEAVES: readonly VeilWeave[] = ['silk', 'arc', 'smoke', 'split', 'blaze', 'spectrum', 'bow', 'cloth'];
 
 export interface VeilLook {
   readonly weave?: VeilWeave;
