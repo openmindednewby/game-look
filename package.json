@@ -63,6 +63,7 @@
     "test:coverage": "jest --coverage",
     "lint": "eslint src --ext .ts",
     "typecheck": "tsc --noEmit",
+    "clean": "rimraf dist",
     "harness:build": "esbuild harness/main.ts --bundle --format=iife --loader:.png=dataurl --outfile=harness/dist/bundle.js",
     "frames": "npm run harness:build && node harness/capture.mjs",
     "frames:check": "node harness/check-frames.mjs",
