@@ -1,4 +1,5 @@
-import { Color, ShaderMaterial, Vector3 } from 'three';
+import { Color, ShaderMaterial, Vector3, Vector4 } from 'three';
+import { type EdgeHeart, heartPlace, heartStrength } from '../edge-heart';
 
 const VERTEX = `
 #include <common>
@@ -21,7 +22,7 @@ void main() {
 }`;
 
 const FRAGMENT = `
-uniform vec3 uBody; uniform vec3 uSheen; uniform vec3 uHot; uniform vec3 uWarm; uniform vec3 uLine; uniform vec3 uStars; uniform float uGlow; uniform float uFlare; uniform float uTime; uniform float uPixels;
+uniform vec3 uBody; uniform vec3 uSheen; uniform vec3 uHot; uniform vec3 uWarm; uniform vec3 uLine; uniform vec3 uStars; uniform float uGlow; uniform float uFlare; uniform float uTime; uniform float uPixels; uniform vec4 uCoreAt; uniform vec3 uCore; uniform float uRelief;
 varying vec3 vPaint; varying float vGlow; varying vec3 vWorld; varying vec3 vN; varying vec3 vRest;
 float cell(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 void main() {
@@ -33,8 +34,10 @@ void main() {
   vec3 q = vRest * uStars.x; vec3 id = floor(q); vec3 off = fract(q) - 0.5; float k = cell(id); float seen = smoothstep(0.5, 0.2, fwidth(q.x) + fwidth(q.y) + fwidth(q.z));
   c += uHot * uStars.y * step(1.0 - uStars.z, k) * smoothstep(0.34, 0.08, length(off)) * seen * (0.5 + 0.5 * sin(uTime * (2.0 + 5.0 * k) + k * 90.0));
   c += uWarm * exp(-toEdge / (wide * 1.6)) * round1 * uFlare * 0.7;
+  vec3 fromCore = vRest - uCoreAt.xyz; c += uCore * exp(-dot(fromCore, fromCore) / (uCoreAt.w * uCoreAt.w)) * (0.35 + 0.65 * facing) * uFlare;
   c = mix(c, uHot * uFlare, max(line, hem));
-  c = mix(c, vPaint * uGlow * (0.45 + 0.75 * facing) * (0.7 + 0.3 * n.y) * mix(1.0, uFlare, 0.5), vGlow);
+  float shading = mix((0.45 + 0.75 * facing) * (0.7 + 0.3 * n.y), (0.15 + 1.35 * facing * facing) * (0.55 + 0.45 * n.y), uRelief);
+  c = mix(c, vPaint * uGlow * shading * mix(1.0, uFlare, 0.5), vGlow);
   gl_FragColor = vec4(clamp(c, 0.0, 32.0), 1.0);
 }`;
 
@@ -49,6 +52,10 @@ export interface EdgeLitLook {
   /** How strongly glowing paint shines. */
   readonly glow: number;
   readonly stars?: { readonly perMetre: number; readonly strength: number; readonly share: number };
+  /** A hot heart inside the dark. */
+  readonly core?: EdgeHeart;
+  /** 0 keeps glowing paint evenly lit; 1 shades it by how squarely it faces the eye, so carved forms read. */
+  readonly relief?: number;
 }
 
 export interface EdgeLit { readonly material: ShaderMaterial; /** `flare` 1 is calm; `pixelsPerMetre` is what one metre covers at a distance of one metre. */ set(time: number, flare: number, pixelsPerMetre: number): void }
@@ -60,7 +67,7 @@ export function createEdgeLitMaterial(look: EdgeLitLook): EdgeLit {
     vertexShader: VERTEX, fragmentShader: FRAGMENT,
     uniforms: {
       uBody: { value: new Color(look.body) }, uSheen: { value: new Color(look.sheen).multiplyScalar(look.sheenStrength) }, uHot: { value: new Color(look.hot).multiplyScalar(look.hotStrength) }, uWarm: { value: new Color(look.warm).multiplyScalar(look.warmStrength) },
-      uLine: { value: new Vector3(look.linePixels, look.lineMetres, 0) }, uStars: { value: new Vector3(look.stars?.perMetre ?? 1, look.stars?.strength ?? 0, look.stars?.share ?? 0) }, uGlow: { value: look.glow }, uFlare: flare, uTime: time, uPixels: pixels,
+      uLine: { value: new Vector3(look.linePixels, look.lineMetres, 0) }, uStars: { value: new Vector3(look.stars?.perMetre ?? 1, look.stars?.strength ?? 0, look.stars?.share ?? 0) }, uGlow: { value: look.glow }, uCoreAt: { value: new Vector4(...heartPlace(look.core)) }, uCore: { value: new Color(look.core?.color ?? '#000000').multiplyScalar(heartStrength(look.core)) }, uRelief: { value: look.relief ?? 0 }, uFlare: flare, uTime: time, uPixels: pixels,
     },
   });
   return { material, set(t, f, p): void { time.value = t; flare.value = f; pixels.value = p; } };
