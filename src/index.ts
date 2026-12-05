@@ -9,3 +9,4 @@ export * from './paint-tiles';
 export * from './tuft-math';
 export * from './throw-math';
 export * from './edge-heart';
+export * from './arc-bounds';
