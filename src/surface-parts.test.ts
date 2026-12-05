@@ -8,6 +8,10 @@ describe('surface parts', () => {
     expect(on({ glass: { cover: 1 } })).toEqual(['GLASS']);
     expect(on({ glass: { cover: 0.4 } })).toEqual(['CLEAR', 'GLASS']);
   });
+  it('fades glass out only when it is told by how far', () => {
+    expect(on({ glass: { fadesBy: 0 } })).toEqual(['GLASS']);
+    expect(on({ glass: { fadesBy: 18 } })).toEqual(['FADES', 'GLASS']);
+  });
   it('switches on only the light a ground is given', () => {
     expect(on({})).toEqual([]);
     expect(on({ facets: { split: 0 } })).toEqual(['FACETS']);

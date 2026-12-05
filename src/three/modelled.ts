@@ -204,8 +204,7 @@ void main() {
 ${CRYSTAL_INSIDE}
   float graze = 1.0 - max(dot(n, -ray), 0.0);
 ${CRYSTAL_EDGES}
-  float edge = smoothstep(0.45, 0.95, graze) * (0.35 + 0.65 * max(dot(n, uSunDir) * 0.5 + 0.5, 0.0)) * (0.4 + 0.6 * max(n.y, 0.0));
-  c += uRim * uRimShare * edge * open * (paint * 0.7 + 0.3);
+  if (uRimShare > 0.0) c += uRim * uRimShare * smoothstep(0.45, 0.95, graze) * (0.35 + 0.65 * max(dot(n, uSunDir) * 0.5 + 0.5, 0.0)) * (0.4 + 0.6 * max(n.y, 0.0)) * open * (paint * 0.7 + 0.3);
   vec3 h = normalize(uKeyDir - ray);
   c += uKey * lit * gloss * gloss * 0.55 * pow(max(dot(n, h), 0.0), mix(10.0, 70.0, gloss));
 ${GROUND_LIGHT}
