@@ -1,9 +1,10 @@
-import { type BufferGeometry, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, type Matrix4, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, Vector4 } from 'three';
+import { Color, DirectionalLight, DoubleSide, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, Vector4 } from 'three';
 import { surfaceDefines } from '../surface-parts';
 import { CRYSTAL_EDGES, CRYSTAL_INSIDE, CRYSTAL_PARS, type CrystalLook, type FacetLook, GROUND_LIGHT, POLISH_PARS, POLISH_SURFACE, POLISH_VERTEX, POLISH_VERTEX_PARS, type PolishLook, setCrystal, setFacets, setPolish } from './crystal-surface';
 import { HAZE_GLSL, type HazeUniforms } from './haze';
 import type { BrushLook, CoreLook, CrackLook, SprinkleLook } from './modelled-looks';
 import { setWet, WET_LIGHT, WET_PARS, wetDefines, type WetLook } from './wet-surface';
+import { setWind, WIND_BEND, WIND_LIGHT, WIND_PARS, WIND_SHADE, WIND_START, type WindUniforms } from './wind-surface';
 
 export type { BrushLook, CoreLook, CrackLook, SprinkleLook } from './modelled-looks';
 export type { BandLook, CrystalLook, FacetLook, FrostLook, GlassLook, PolishLook } from './crystal-surface';
@@ -86,10 +87,12 @@ const VERTEX = `
 attribute vec4 paint; attribute vec2 glowGloss; attribute vec2 air;
 ${POLISH_VERTEX_PARS}uniform float uTime; uniform float uWind; uniform vec4 uWakeAt; uniform vec3 uWakeShape; uniform float uWakePower;
 varying vec3 vPaint; varying vec4 vLook; varying vec3 vWorld; varying vec3 vN;
+${WIND_PARS}
 #ifdef CRACKS
 varying vec3 vRest; varying vec3 vRestN;
 #endif
 void main() {
+  ${WIND_START}
   #include <beginnormal_vertex>
   #ifdef CRACKS
     vRest = position; vRestN = normal;
@@ -105,6 +108,7 @@ void main() {
     vec2 at = instanceMatrix[3].xz;
     float gust = sin(uTime * 1.7 + at.x * 0.35 + at.y * 0.22) + 0.4 * sin(uTime * 4.1 + at.x * 1.3);
     transformed.xz += air.y * uWind * gust * vec2(0.8, 0.45);
+    ${WIND_BEND}
     if (uWakePower > 0.0) {
       vec2 rel = at - uWakeAt.xy; float ahead = dot(rel, uWakeAt.zw); vec2 off = rel - uWakeAt.zw * ahead; float side = length(off);
       float push = uWakePower * air.y * smoothstep(uWakeShape.z, 0.3 * uWakeShape.z, side) * (ahead > 0.0 ? smoothstep(uWakeShape.x, 0.0, ahead) : exp(ahead / uWakeShape.y));
@@ -160,6 +164,7 @@ ${WET_PARS}
 uniform sampler2D uSprinkle; uniform vec3 uSprinkleShape; uniform vec3 uPetalA; uniform vec3 uPetalB; uniform vec3 uBlade;
 #endif
 varying vec3 vPaint; varying vec4 vLook; varying vec3 vWorld; varying vec3 vN;
+${WIND_PARS}
 ${HAZE_GLSL}
 void main() {
   vec3 ray = vWorld - cameraPosition; float d = length(ray); ray /= d;
@@ -192,6 +197,7 @@ void main() {
   #ifdef SPRINKLE
     vec4 bed = texture2D(uSprinkle, vWorld.xz * uSprinkleShape.x, -0.8); paint = mix(paint, uBlade * (0.5 + bed.a), bed.b * uSprinkleShape.z);
   #endif
+  ${WIND_LIGHT}
   float facing = dot(n, uKeyDir);
   float lit = smoothstep(-0.12, 0.8, facing);
   #ifdef THROUGH
@@ -200,6 +206,7 @@ void main() {
   #ifdef USE_SHADOWMAP
     lit *= getShadowMask();
   #endif
+  ${WIND_SHADE}
   vec3 fill = mix(uGround, uSky, n.y * 0.5 + 0.5) * mix(uDeep, vec3(1.0), open);
   vec3 toLamp = uLamp - vWorld; float l2 = dot(toLamp, toLamp);
   vec3 lamp = uLampColor * max(dot(n, toLamp * inversesqrt(l2 + 0.01)) * 0.6 + 0.4, 0.0) / (1.0 + l2 / (uLampReach * uLampReach) * 4.0);
@@ -258,11 +265,12 @@ export interface ModelledOptions { readonly haze?: number; readonly self?: numbe
   readonly facets?: FacetLook; readonly polish?: PolishLook;
   readonly wet?: WetLook;
   readonly twoSidedWithLightThrough?: number;
+  readonly wind?: { readonly of: WindUniforms; readonly gustsPerPixel?: boolean };
 }
 
 /** Material for models baked by game-assets bake-models (painted vertex colour, glow, gloss, occlusion, sway); works on plain, instanced and skinned meshes. */
 export function createModelledMaterial(light: ModelLight, haze: HazeUniforms, options: ModelledOptions = {}): ShaderMaterial {
-  const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, lights: true, uniforms: UniformsUtils.merge([UniformsLib.lights]), defines: { ...(options.brush ? { BRUSH: '' } : {}), ...(options.glowNearLamp ? { GLOW_NEAR: '' } : {}), ...(options.sprinkle ? { SPRINKLE: '' } : {}), ...(options.cracks ? { CRACKS: options.cracks.space === 'world' ? 1 : 2 } : {}), ...(options.core ? { CORE: options.core.points } : {}), ...(options.crystal ? { CRYSTAL: '' } : {}), ...wetDefines(options.wet), ...surfaceDefines({ ...(options.crystal?.glass ? { glass: options.crystal.glass } : {}), ...(options.facets ? { facets: options.facets } : {}) }), ...(options.twoSidedWithLightThrough === undefined ? {} : { THROUGH: '' }) } });
+  const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, lights: true, uniforms: UniformsUtils.merge([UniformsLib.lights]), defines: { ...(options.brush ? { BRUSH: '' } : {}), ...(options.glowNearLamp ? { GLOW_NEAR: '' } : {}), ...(options.sprinkle ? { SPRINKLE: '' } : {}), ...(options.cracks ? { CRACKS: options.cracks.space === 'world' ? 1 : 2 } : {}), ...(options.core ? { CORE: options.core.points } : {}), ...(options.crystal ? { CRYSTAL: '' } : {}), ...wetDefines(options.wet), ...surfaceDefines({ ...(options.crystal?.glass ? { glass: options.crystal.glass } : {}), ...(options.facets ? { facets: options.facets } : {}) }), ...(options.wind ? { WIND: '', ...(options.wind.gustsPerPixel ? { WIND_GROUND: '' } : {}) } : {}), ...(options.twoSidedWithLightThrough === undefined ? {} : { THROUGH: '' }) } });
   Object.assign(material.uniforms, light.uniforms, haze, { uHazeScale: { value: options.haze ?? 1 }, uSelf: { value: options.self ?? 0 }, uRimShare: { value: options.rimShare ?? 1 }, uGlowShare: { value: options.glowShare ?? 1 } }, options.deep ? { uDeep: { value: new Color(options.deep) } } : {});
   if (options.brush) {Object.assign(material.uniforms, { uBrush: { value: options.brush.map }, uBrushShape: { value: new Vector3(options.brush.tilesPerMetre, options.brush.strength, options.brush.leanToTint) }, uBrushTint: { value: new Color(options.brush.tint) } });}
   if (options.glowNearLamp) {material.uniforms['uGlowNear'] = { value: new Vector3(options.glowNearLamp.far, options.glowNearLamp.near, options.glowNearLamp.reach) };}
@@ -274,6 +282,7 @@ export function createModelledMaterial(light: ModelLight, haze: HazeUniforms, op
     const { map, tilesPerMetre, width, live, halo, hot, hotStrength, warm, warmStrength } = options.cracks;
     Object.assign(material.uniforms, { uCracks: { value: map }, uCrackShape: { value: new Vector4(tilesPerMetre, width, live, halo) }, uCrackHot: { value: new Color(hot).multiplyScalar(hotStrength) }, uCrackWarm: { value: new Color(warm).multiplyScalar(warmStrength) }, uCrackPower: { value: 1 }, uCrackCrust: { value: options.cracks.crustOnGlow ?? 0 } });
   }
+  if (options.wind) {setWind(material, options.wind.of);}
   if (options.crystal) {setCrystal(material, options.crystal);}
   if (options.facets) {setFacets(material, options.facets);} if (options.polish) {setPolish(material, options.polish);}
   if (options.wet) {setWet(material, options.wet);}
@@ -286,30 +295,4 @@ export function createModelledMaterial(light: ModelLight, haze: HazeUniforms, op
     material.uniforms['uThrough'] = { value: options.twoSidedWithLightThrough };
   }
   return material;
-}
-
-/** Puts the glowing points of a material made with `core` at their places in the world. */
-export function placeCore(material: ShaderMaterial, points: readonly { readonly at: Vector3; readonly radius: number }[]): void {
-  const slots = material.uniforms['uCore']?.value as Vector4[] | undefined;
-  points.forEach(({ at, radius }, i) => slots?.[i]?.set(at.x, at.y, at.z, radius));
-}
-
-/** Renames the glTF attributes of a baked model to the names the modelled material reads; with a node matrix the packed positions are unpacked into metres. */
-export function adoptModel(geometry: BufferGeometry, matrix?: Matrix4): BufferGeometry {
-  const packed = geometry.getAttribute('position');
-  if (matrix && packed) {
-    const v = new Vector3();
-    const metres = new Float32Array(packed.count * 3);
-    for (let i = 0; i < packed.count; i++) {v.fromBufferAttribute(packed, i).applyMatrix4(matrix).toArray(metres, i * 3);}
-    geometry.setAttribute('position', new Float32BufferAttribute(metres, 3));
-    geometry.computeBoundingSphere();
-  }
-  for (const [from, to] of [['color', 'paint'], ['uv', 'glowGloss'], ['uv1', 'air']] as const) {
-    const a = geometry.getAttribute(from);
-    if (a) {
-      geometry.setAttribute(to, a);
-      geometry.deleteAttribute(from);
-    }
-  }
-  return geometry;
 }
