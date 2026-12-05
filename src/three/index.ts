@@ -22,3 +22,7 @@ export * from './model-rig';
 export * from './model-shapes';
 export * from './tufts';
 export * from './rush';
+export * from './sea';
+export * from './drops';
+export * from './foam-weave';
+export type { WetLook } from './wet-surface';
