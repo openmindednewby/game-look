@@ -83,7 +83,7 @@
     }
   },
   "devDependencies": {
-    "@dloizides/game-skins": "^0.2.1",
+    "@dloizides/game-skins": "^0.3.0",
     "@types/jest": "^29.5.0",
     "@types/node": "^20.19.32",
     "@types/three": "^0.186.0",
