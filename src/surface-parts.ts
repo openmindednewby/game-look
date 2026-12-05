@@ -1,13 +1,13 @@
 /** What a crystal or facet surface can carry, as far as its shader is concerned. */
 export interface SurfaceParts {
-  readonly glass?: { readonly cover?: number };
+  readonly glass?: { readonly cover?: number; readonly fadesBy?: number };
   readonly facets?: { readonly split: number; readonly flat?: boolean; readonly frost?: unknown; readonly bands?: unknown; readonly cast?: unknown };
 }
 
 /** The shader parts to switch on, so a surface pays only for what it shows. */
 export function surfaceDefines({ glass, facets }: SurfaceParts): Record<string, string> {
   const parts: readonly (readonly [string, boolean])[] = [
-    ['GLASS', glass !== undefined], ['CLEAR', (glass?.cover ?? 1) < 1],
+    ['GLASS', glass !== undefined], ['CLEAR', (glass?.cover ?? 1) < 1], ['FADES', (glass?.fadesBy ?? 0) > 0],
     ['FACETS', facets !== undefined], ['PATCHES', (facets?.split ?? 0) > 0], ['FLAT', facets?.flat === true], ['FROST', facets?.frost !== undefined], ['BANDS', facets?.bands !== undefined], ['CAST', facets?.cast !== undefined],
   ];
   return Object.fromEntries(parts.filter(([, on]) => on).map(([name]) => [name, '']));

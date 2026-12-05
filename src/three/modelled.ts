@@ -1,10 +1,10 @@
 import { Color, DirectionalLight, DoubleSide, ShaderMaterial, type Texture, UniformsLib, UniformsUtils, Vector3, Vector4 } from 'three';
 import { surfaceDefines } from '../surface-parts';
-import { CRYSTAL_EDGES, CRYSTAL_INSIDE, CRYSTAL_PARS, type CrystalLook, type FacetLook, GROUND_LIGHT, setCrystal, setFacets } from './crystal-surface';
+import { CRYSTAL_EDGES, CRYSTAL_INSIDE, CRYSTAL_PARS, type CrystalLook, type FacetLook, GROUND_LIGHT, POLISH_PARS, POLISH_SURFACE, POLISH_VERTEX, POLISH_VERTEX_PARS, type PolishLook, setCrystal, setFacets, setPolish } from './crystal-surface';
 import { HAZE_GLSL, type HazeUniforms } from './haze';
 import { setWind, WIND_BEND, WIND_LIGHT, WIND_PARS, WIND_SHADE, WIND_START, type WindUniforms } from './wind-surface';
 
-export type { BandLook, CrystalLook, FacetLook, FrostLook, GlassLook } from './crystal-surface';
+export type { BandLook, CrystalLook, FacetLook, FrostLook, GlassLook, PolishLook } from './crystal-surface';
 
 /** Light on sculpted models: one key light with a real shadow, a sky and a ground fill, a rim from the bright sky side and one moving lamp. */
 export interface ModelLightLook {
@@ -82,7 +82,7 @@ const VERTEX = `
 #include <skinning_pars_vertex>
 #include <shadowmap_pars_vertex>
 attribute vec4 paint; attribute vec2 glowGloss; attribute vec2 air;
-uniform float uTime; uniform float uWind; uniform vec4 uWakeAt; uniform vec3 uWakeShape; uniform float uWakePower;
+${POLISH_VERTEX_PARS}uniform float uTime; uniform float uWind; uniform vec4 uWakeAt; uniform vec3 uWakeShape; uniform float uWakePower;
 varying vec3 vPaint; varying vec4 vLook; varying vec3 vWorld; varying vec3 vN;
 ${WIND_PARS}
 #ifdef CRACKS
@@ -121,7 +121,7 @@ void main() {
     w = instanceMatrix * w;
   #endif
   vWorld = (modelMatrix * w).xyz;
-  vN = inverseTransformDirection(transformedNormal, viewMatrix);
+  ${POLISH_VERTEX}  vN = inverseTransformDirection(transformedNormal, viewMatrix);
   #if defined(CRACKS) && CRACKS == 1
     vRest = vWorld; vRestN = vN;
   #endif
@@ -155,7 +155,7 @@ uniform vec4 uCore[CORE]; uniform vec3 uCoreHot; uniform vec3 uCoreMiddle; unifo
 #ifdef CRACKS
 uniform sampler2D uCracks; uniform vec4 uCrackShape; uniform vec3 uCrackHot; uniform vec3 uCrackWarm; uniform float uCrackPower; uniform float uCrackCrust; varying vec3 vRest; varying vec3 vRestN;
 #endif
-${CRYSTAL_PARS}
+${CRYSTAL_PARS}${POLISH_PARS}
 #ifdef SPRINKLE
 uniform sampler2D uSprinkle; uniform vec3 uSprinkleShape; uniform vec3 uPetalA; uniform vec3 uPetalB; uniform vec3 uBlade;
 #endif
@@ -211,11 +211,10 @@ void main() {
 ${CRYSTAL_INSIDE}
   float graze = 1.0 - max(dot(n, -ray), 0.0);
 ${CRYSTAL_EDGES}
-  float edge = smoothstep(0.45, 0.95, graze) * (0.35 + 0.65 * max(dot(n, uSunDir) * 0.5 + 0.5, 0.0)) * (0.4 + 0.6 * max(n.y, 0.0));
-  c += uRim * uRimShare * edge * open * (paint * 0.7 + 0.3);
+  if (uRimShare > 0.0) c += uRim * uRimShare * smoothstep(0.45, 0.95, graze) * (0.35 + 0.65 * max(dot(n, uSunDir) * 0.5 + 0.5, 0.0)) * (0.4 + 0.6 * max(n.y, 0.0)) * open * (paint * 0.7 + 0.3);
   vec3 h = normalize(uKeyDir - ray);
   c += uKey * lit * gloss * gloss * 0.55 * pow(max(dot(n, h), 0.0), mix(10.0, 70.0, gloss));
-${GROUND_LIGHT}
+${GROUND_LIGHT}${POLISH_SURFACE}
   float awake = 1.0;
   #ifdef GLOW_NEAR
     awake = mix(uGlowNear.x, uGlowNear.y, exp(-dot(toLamp.xz, toLamp.xz) / (uGlowNear.z * uGlowNear.z)));
@@ -268,7 +267,7 @@ export interface ModelledOptions { readonly haze?: number; readonly self?: numbe
   readonly core?: CoreLook;
   readonly cracks?: CrackLook;
   readonly crystal?: CrystalLook;
-  readonly facets?: FacetLook;
+  readonly facets?: FacetLook; readonly polish?: PolishLook;
   readonly twoSidedWithLightThrough?: number;
   readonly wind?: { readonly of: WindUniforms; readonly gustsPerPixel?: boolean };
 }
@@ -289,7 +288,7 @@ export function createModelledMaterial(light: ModelLight, haze: HazeUniforms, op
   }
   if (options.wind) {setWind(material, options.wind.of);}
   if (options.crystal) {setCrystal(material, options.crystal);}
-  if (options.facets) {setFacets(material, options.facets);}
+  if (options.facets) {setFacets(material, options.facets);} if (options.polish) {setPolish(material, options.polish);}
   if (options.core) {
     const { points, hot, hotStrength, middle, middleStrength, outer, detail } = options.core;
     Object.assign(material.uniforms, { uCore: { value: Array.from({ length: points }, () => new Vector4(0, 0, 0, 1)) }, uCoreHot: { value: new Color(hot).multiplyScalar(hotStrength) }, uCoreMiddle: { value: new Color(middle).multiplyScalar(middleStrength) }, uCoreOuter: { value: new Color(outer) }, uCoreDetail: { value: detail } });
