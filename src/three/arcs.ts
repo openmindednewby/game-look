@@ -19,6 +19,7 @@ export interface Arcs {
   setTime(time: number): void;
   setHeight(pixels: number): void;
   setSolid(on: boolean): void;
+  setPower(power: number): void;
 }
 
 const VERTEX = `
@@ -42,13 +43,13 @@ void main() {
 }`;
 
 const FRAGMENT = `
-uniform float uSolid; varying vec4 vArc; varying float vPower; varying float vSoft;
+uniform float uSolid; uniform float uPower; varying vec4 vArc; varying float vPower; varying float vSoft;
 ${ARC_LIGHT_GLSL}
 void main() {
   if (vPower < 0.004) discard;
   float sd = abs(vArc.x) - vArc.y;
   if (uSolid > 0.5) { if (sd > 0.0 || vPower < 0.35) discard; gl_FragColor = vec4(1.0); return; }
-  gl_FragColor = arcLight(sd, vArc.y, vArc.z, vPower, vSoft, vArc.w) * (1.0 - smoothstep(0.55, 1.0, max(sd, 0.0) / max(vArc.w, 1e-4)));
+  gl_FragColor = arcLight(sd, vArc.y, vArc.z, vPower * uPower, vSoft, vArc.w) * (1.0 - smoothstep(0.55, 1.0, max(sd, 0.0) / max(vArc.w, 1e-4)));
 }`;
 
 const SLOTS = { position: 3, aNext: 3, aArc: 4, aLife: 4 } as const;
@@ -65,7 +66,7 @@ export function createArcs(look: ArcsLook, capacity: number): Arcs {
   geometry.setIndex(index);
   const uniforms = {
     ...arcUniforms(look), uTime: { value: 0 }, uBeat: { value: [look.beatsPerSecond, look.jitter, look.flicker, 0] }, uFade: { value: [look.fadeFrom, look.fadeTo] },
-    uPulse: { value: [look.pulse?.every ?? 0, look.pulse?.speed ?? 0, look.pulse?.low ?? 1] }, uHeight: { value: 800 }, uLeast: { value: look.leastPixels ?? 0.6 }, uReach: { value: look.haloReach }, uSolid: { value: 0 },
+    uPulse: { value: [look.pulse?.every ?? 0, look.pulse?.speed ?? 0, look.pulse?.low ?? 1] }, uHeight: { value: 800 }, uLeast: { value: look.leastPixels ?? 0.6 }, uReach: { value: look.haloReach }, uSolid: { value: 0 }, uPower: { value: 1 },
   };
   const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms, transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor });
   const mesh = new Mesh(geometry, material);
@@ -112,5 +113,6 @@ export function createArcs(look: ArcsLook, capacity: number): Arcs {
     setTime(t): void {uniforms.uTime.value = t;},
     setHeight(pixels): void {uniforms.uHeight.value = pixels;},
     setSolid(on): void {uniforms.uSolid.value = on ? 1 : 0;},
+    setPower(power): void {uniforms.uPower.value = power;},
   };
 }
