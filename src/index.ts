@@ -8,3 +8,4 @@ export * from './style';
 export * from './paint-tiles';
 export * from './tuft-math';
 export * from './throw-math';
+export * from './arc-bounds';
