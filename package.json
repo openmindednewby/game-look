@@ -1,6 +1,6 @@
 {
   "name": "@dloizides/game-look",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Engine-level look rig for three.js games: a look recipe contract (sky, fog, light, ribbon, post), role value-gap checks, a gradient sky with sun, a fog and light rig, a ribbon-road geometry and material, and an HDR post stack (bloom, ACES, grade, vignette, grain, dither), plus an offline asset baker (shape + paint recipes as data to a PNG atlas) and atlas card layers.",
   "keywords": [
     "game",
