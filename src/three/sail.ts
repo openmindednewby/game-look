@@ -46,18 +46,21 @@ export function createSail(material: ShaderMaterial, { corners, aroundEachCorner
   return {
     mesh,
     write(shape, flutter, time): void {
-      const point = (i: number, out: number): readonly [number, number, number] => sailPoint(shape, i / aroundEachCorner, out, flutter, time);
       rings.forEach(({ out }, j) => {
+        for (let i = 0; i < row; i++) {position.setXYZ(j * row + i, ...sailPoint(shape, i / aroundEachCorner, out, flutter, time));}
+      });
+      const last = rings.length - 1;
+      for (let j = 0; j <= last; j++) {
         for (let i = 0; i < row; i++) {
-          at.set(...point(i, out));
-          const reach = Math.max(out, 0.06);
-          a.set(...point(i + 0.4, reach)).sub(n.set(...point(i - 0.4, reach)));
-          b.set(...point(i, reach + 0.03)).sub(n.set(...point(i, reach - 0.03)));
+          const [left, right] = [i === 0 ? around - 1 : i - 1, i === around ? 1 : i + 1];
+          const [inner, outer] = [Math.max(0, j - 1), Math.min(last, j + 1)];
+          const along = Math.max(1, j) * row;
+          a.fromBufferAttribute(position, along + right).sub(at.fromBufferAttribute(position, along + left));
+          b.fromBufferAttribute(position, outer * row + i).sub(at.fromBufferAttribute(position, inner * row + i));
           n.crossVectors(a, b).normalize();
-          position.setXYZ(j * row + i, at.x, at.y, at.z);
           normal.setXYZ(j * row + i, n.x, n.y, n.z);
         }
-      });
+      }
       position.needsUpdate = true;
       normal.needsUpdate = true;
     },
