@@ -3,12 +3,12 @@ import { pathNeighbours, RING_WEAR } from '../ring-profile';
 import { steadyWidths } from '../trail-width';
 
 const VERTEX = `
-attribute vec2 aUv; varying vec2 vUv;
-void main() { vUv = aUv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+attribute vec2 aUv; attribute float aHalf; varying vec3 vAt;
+void main() { vAt = vec3(aUv.x, aUv.y * aHalf, aHalf); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
 const FRAGMENT = `
 uniform vec3 uHead; uniform vec3 uEnd; uniform float uTime; uniform float uOpacity; uniform float uStrands; uniform float uSolid; uniform float uBody; uniform float uTurned; uniform float uShown; uniform float uFadeIn; uniform vec3 uHot; uniform vec3 uEdge;
-varying vec2 vUv;
+varying vec3 vAt;
 float strand(float v, float u, float i) {
   float lane = (fract(i * 0.618) * 2.0 - 1.0) * 0.72;
   float c = lane * (1.0 - 0.35 * u) + 0.2 * sin(u * (5.0 + i) - uTime * 3.0 + i * 2.1) * smoothstep(0.0, 0.35, u);
@@ -31,7 +31,7 @@ vec3 prism(float h) {
   c = mix(c, vec3(1.0, 0.8, 0.08), clamp(k - 1.0, 0.0, 1.0)); c = mix(c, vec3(0.06, 0.72, 0.3), clamp(k - 2.0, 0.0, 1.0)); c = mix(c, vec3(0.03, 0.3, 1.0), clamp(k - 3.0, 0.0, 1.0)); return mix(c, vec3(0.34, 0.06, 0.95), clamp(k - 4.0, 0.0, 1.0));
 }
 void main() {
-  float u = vUv.x * uShown; float v = vUv.y;
+  vec2 vUv = vec2(vAt.x, clamp(vAt.y / (abs(vAt.z) < 1e-6 ? 1e-6 : vAt.z), -1.0, 1.0)); float u = vUv.x * uShown; float v = vUv.y;
   if (uSolid > 0.5) { gl_FragColor = vec4(1.0); return; }
   float edge = 1.0 - smoothstep(0.35, 1.0, abs(v));
   float fade = pow(1.0 - u, 1.3);
@@ -82,6 +82,17 @@ void main() {
     float open = smoothstep(0.0, 0.5, fold + thread * 0.6 + 1.0 - 1.5 * u * u); float paint = smoothstep(1.0, 0.94, abs(v)) * pow(1.0 - u, 0.4) * mix(1.0, open, 0.6) * uBody;
     gl_FragColor = vec4(light * uOpacity, 1.0) * paint;
   #endif
+#elif WEAVE == 6
+  #ifdef CLOSED
+    vec2 round = vec2(cos(vUv.x * 6.2832), sin(vUv.x * 6.2832)); float y = v + 0.5; float uneven = soft(round * 1.6 + 4.0) * 0.7 + soft(round * 5.0 + 9.0) * 0.3; float out1 = clamp(y / (0.45 + 1.0 * uneven), 0.0, 1.0);
+    float shaft = 0.65 + 0.7 * soft(round * 26.0 + 2.0); vec3 light = mix(uHot * 1.3, prism(1.0 - out1) * 1.15, smoothstep(0.05, 0.16, y));
+    float paint = (y < 0.0 ? smoothstep(-0.22, -0.02, y) : mix(1.0, pow(1.0 - out1, 1.4) * shaft, smoothstep(0.06, 0.18, y))) * uBody;
+    gl_FragColor = vec4(light * uOpacity, 1.0) * clamp(paint, 0.0, 1.0);
+  #else
+    float shaft = 1.0 + 0.1 * sin(v * 23.0 + 1.0) + 0.08 * sin(v * 41.0); vec3 light = mix(uHot * 1.4, prism((v * 0.5 + 0.36) / 0.84) * shaft * vec3(0.95, 0.9, 1.0), smoothstep(0.0, uTurned, u));
+    float paint = smoothstep(1.0, 0.86, abs(v)) * (1.0 - smoothstep(0.5, 1.0, u)) * uBody;
+    gl_FragColor = vec4(light * uOpacity, 1.0) * paint;
+  #endif
 #else
   float sheet = edge * (0.24 + 0.14 * sin(v * 9.0 + u * 14.0 - uTime * 4.0) + 0.1 * sin(v * 21.0 - u * 9.0));
   float s = 0.0;
@@ -92,8 +103,8 @@ void main() {
   gl_FragColor *= smoothstep(0.0, max(uFadeIn, 1e-4), vUv.x);
 }`;
 
-export type VeilWeave = 'silk' | 'arc' | 'smoke' | 'split' | 'blaze' | 'spectrum';
-const WEAVES: readonly VeilWeave[] = ['silk', 'arc', 'smoke', 'split', 'blaze', 'spectrum'];
+export type VeilWeave = 'silk' | 'arc' | 'smoke' | 'split' | 'blaze' | 'spectrum' | 'bow';
+const WEAVES: readonly VeilWeave[] = ['silk', 'arc', 'smoke', 'split', 'blaze', 'spectrum', 'bow'];
 
 export interface VeilLook {
   readonly weave?: VeilWeave;
@@ -105,10 +116,10 @@ export interface VeilLook {
   /** Share of the sheet that covers what is behind it, so it also reads on a bright ground; 0 is pure light. */
   readonly body?: number;
   readonly endColorAt?: number;
-  /** For `blaze` and `spectrum`: the colour along the middle and along both edges. */
+  /** For `blaze`, `spectrum` and `bow` (a plain fan of light, red at its second edge, or at its first when the widths are negative): the colour along the middle and along both edges. */
   readonly hot?: string;
   readonly edge?: string;
-  /** For `blaze` and `spectrum`: a ring, whose last point is its first one again. */
+  /** For `blaze`, `spectrum` and `bow`: a ring, whose last point is its first one again. */
   readonly closed?: boolean;
 }
 
@@ -140,6 +151,8 @@ export function createVeil(look: VeilLook, segments: number): Veil {
   const position = new BufferAttribute(new Float32Array(n * 6), 3);
   geometry.setAttribute('position', position);
   geometry.setAttribute('aUv', new BufferAttribute(new Float32Array(Array.from({ length: n }, (_, i) => [i / segments, 1, i / segments, -1]).flat()), 2));
+  const wide = new BufferAttribute(new Float32Array(n * 2).fill(1), 1);
+  geometry.setAttribute('aHalf', wide);
   geometry.setIndex(Array.from({ length: segments }, (_, i) => [i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2]).flat());
   const time = { value: 0 };
   const shown = { value: 1 };
@@ -159,6 +172,8 @@ export function createVeil(look: VeilLook, segments: number): Veil {
       if (points.length !== n) {throw new Error(`a veil of ${segments} segments needs ${n} points, got ${points.length}`);}
       const wanted = points.map((_, i) => halfWidth((i / segments) * shown.value));
       const half = screen ? evenOnScreen(points, wanted, screen) : wanted;
+      half.forEach((h, i) => { wide.setX(i * 2, h); wide.setX(i * 2 + 1, h); });
+      wide.needsUpdate = true;
       points.forEach((p, i) => {
         const [before, after] = pathNeighbours(i, n, look.closed ?? false);
         const a = points[before] ?? p;

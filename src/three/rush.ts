@@ -1,6 +1,7 @@
 import { AddEquation, AdditiveBlending, BufferGeometry, Color, CustomBlending, DetachedBindMode, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, SkinnedMesh, type Vector3 } from 'three';
+import { streakColumns } from '../surface-parts';
 
-export interface FlakeLook { readonly base: string; readonly tip: string; readonly glow: number; readonly shape?: 'petal' | 'chip' }
+export interface FlakeLook { readonly base: string; readonly tip: string; readonly glow: number; readonly shape?: 'petal' | 'chip'; /** White light a chip throws back when a face turns up. */ readonly glint?: number }
 
 export interface Flake { readonly matrix: Matrix4; readonly tone: Color }
 
@@ -17,15 +18,15 @@ export function createFlakes(look: FlakeLook, capacity: number): Flakes {
   g.setIndex(index);
   const material = new ShaderMaterial({
     side: DoubleSide, defines: look.shape === 'chip' ? { CHIP: '' } : {},
-    uniforms: { uBase: { value: new Color(look.base) }, uTip: { value: new Color(look.tip) }, uGlow: { value: look.glow } },
+    uniforms: { uBase: { value: new Color(look.base) }, uTip: { value: new Color(look.tip) }, uGlow: { value: look.glow }, uGlint: { value: look.glint ?? 0 } },
     vertexShader: `
 varying vec3 vTone; varying vec2 vT; varying float vLit; varying vec3 vAt;
 void main() { vTone = instanceColor; vT = vec2(position.x, position.y + 0.5); vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vAt = w.xyz; vLit = abs(normalize(mat3(instanceMatrix) * vec3(position.x * 1.4, 0.3, 1.0)).y); gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `
-uniform vec3 uBase; uniform vec3 uTip; uniform float uGlow; varying vec3 vTone; varying vec2 vT; varying float vLit; varying vec3 vAt;
+uniform vec3 uBase; uniform vec3 uTip; uniform float uGlow; uniform float uGlint; varying vec3 vTone; varying vec2 vT; varying float vLit; varying vec3 vAt;
 void main() {
   #ifdef CHIP
-    float face = abs(normalize(cross(dFdx(vAt), dFdy(vAt))).y); gl_FragColor = vec4(mix(uBase, uTip, vT.y) * vTone * uGlow * (0.25 + 0.95 * face * face), 1.0); return;
+    float face = abs(normalize(cross(dFdx(vAt), dFdy(vAt))).y); gl_FragColor = vec4(mix(uBase, uTip, vT.y) * vTone * uGlow * (0.25 + 0.95 * face * face) + uGlint * smoothstep(0.45, 0.95, face), 1.0); return;
   #endif
   float rib = 1.0 - 0.35 * exp(-vT.x * vT.x * 900.0); gl_FragColor = vec4(mix(uBase, uTip, smoothstep(0.0, 0.8, vT.y)) * vTone * uGlow * rib * (0.4 + 0.6 * vLit), 1.0); }`,
   });
@@ -88,7 +89,7 @@ export function createGhosts(body: SkinnedMesh, colors: readonly string[]): Ghos
   });
 }
 
-export interface Streak { readonly from: Vector3; readonly to: Vector3; readonly halfWidth: number; readonly strength: number }
+export interface Streak { readonly from: Vector3; readonly to: Vector3; readonly halfWidth: number; readonly strength: number; /** Multiplies the colour of the set. */ readonly tone?: Color; /** 0 adds light, 1 paints over what is behind, so it shows on bright ground. */ readonly cover?: number }
 
 export interface Streaks { readonly mesh: InstancedMesh<BufferGeometry, ShaderMaterial>; write(streaks: readonly Streak[]): void }
 
@@ -101,14 +102,14 @@ export function createStreaks(color: string, glow: number, capacity: number): St
     transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
     uniforms: { uColor: { value: new Color(color).multiplyScalar(glow) } },
     vertexShader: `
-varying vec3 vAcross;
+varying vec3 vAcross; varying vec4 vTone;
 void main() {
   vec3 a = instanceMatrix[0].xyz; vec3 b = instanceMatrix[1].xyz; vec3 p = mix(a, b, position.y); vec3 s = normalize(cross(b - a, cameraPosition - p) + 1e-5);
-  vAcross = vec3(position.xy, instanceMatrix[2].y); gl_Position = projectionMatrix * viewMatrix * vec4(p + s * position.x * instanceMatrix[2].x * (1.0 - 0.85 * position.y), 1.0);
+  vAcross = vec3(position.xy, instanceMatrix[2].y); vTone = vec4(instanceMatrix[3].xyz, instanceMatrix[2].z); gl_Position = projectionMatrix * viewMatrix * vec4(p + s * position.x * instanceMatrix[2].x * (1.0 - 0.85 * position.y), 1.0);
 }`,
     fragmentShader: `
-uniform vec3 uColor; varying vec3 vAcross;
-void main() { float a = (1.0 - vAcross.x * vAcross.x) * (1.0 - vAcross.y) * smoothstep(0.0, 0.2, vAcross.y) * vAcross.z; gl_FragColor = vec4(uColor * a, 0.0); }`,
+uniform vec3 uColor; varying vec3 vAcross; varying vec4 vTone;
+void main() { float a = (1.0 - vAcross.x * vAcross.x) * (1.0 - vAcross.y) * smoothstep(0.0, 0.2, vAcross.y) * vAcross.z; gl_FragColor = vec4(uColor * vTone.rgb * a, min(a, 1.0) * vTone.a); }`,
   });
   const mesh = new InstancedMesh(g, material, capacity);
   mesh.frustumCulled = false;
@@ -118,9 +119,7 @@ void main() { float a = (1.0 - vAcross.x * vAcross.x) * (1.0 - vAcross.y) * smoo
     write(streaks): void {
       mesh.count = Math.min(capacity, streaks.length);
       mesh.visible = mesh.count > 0;
-      streaks.slice(0, capacity).forEach(({ from, to, halfWidth, strength }, i) => {
-        mesh.setMatrixAt(i, m.set(from.x, to.x, halfWidth, 0, from.y, to.y, strength, 0, from.z, to.z, 0, 0, 0, 0, 0, 1));
-      });
+      streaks.slice(0, capacity).forEach((streak, i) => { mesh.setMatrixAt(i, m.fromArray(streakColumns(streak))); });
       mesh.instanceMatrix.needsUpdate = true;
     },
   };
