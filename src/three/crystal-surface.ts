@@ -10,7 +10,7 @@ export interface CrystalLook {
 }
 
 /** A crystal one can see into: `share` of the painted face replaced by what it bends into view, coloured more where `depth` is higher; `cover` below 1 lets the scene behind show through the middle of a face. `light` and `lightReach` are the lamp seen from inside. With `byGlow` only the glowing paint is glass, and its edges take its own colour. */
-export interface GlassLook { readonly share: number; readonly depth: number; readonly cover?: number; readonly light?: number; readonly lightReach?: number; readonly byGlow?: boolean }
+export interface GlassLook { readonly share: number; readonly depth: number; readonly cover?: number; readonly light?: number; readonly lightReach?: number; readonly byGlow?: boolean; readonly solidFrom?: number; readonly spill?: number; readonly fadesBy?: number }
 
 /** Bare ice between frost: `level` is how much is bare, `slope` how fast steep faces lose their frost, `mirror` how much sky the ice shows. */
 export interface FrostLook { readonly ice: string; readonly level: number; readonly slope: number; readonly share: number; readonly mirror: number }
@@ -53,7 +53,7 @@ uniform vec3 uCast; uniform vec4 uWakeAt;
 export const CRYSTAL_INSIDE = `  #ifdef CRYSTAL
     vec3 bent = refract(ray, n, 0.7); vec3 at1 = vWorld * uGemInside.x; float p1 = fract(dot(bent, vec3(1.9, 1.1, -1.6)) + dot(at1, vec3(0.37, 0.11, 0.29))); float p2 = fract(dot(bent, vec3(-1.3, 2.3, 1.2)) - dot(at1, vec3(0.21, 0.17, -0.33)));
     float plane = smoothstep(0.46, 0.54, p1) * smoothstep(1.0, 0.94, p1); float plane2 = smoothstep(0.6, 0.66, p2) * smoothstep(1.0, 0.95, p2); float sliver = smoothstep(0.36, 0.45, p1) * smoothstep(0.54, 0.47, p1);
-    #ifndef GLASS
+    #if !defined(GLASS) || defined(FADES)
     c *= mix(1.0, 0.62 + 0.62 * plane + 0.5 * plane2, uGemInside.y);
     #endif
     c += split(p2 * 0.9) * sliver * uGemInside.z * (0.3 + 0.7 * open);
@@ -61,11 +61,17 @@ export const CRYSTAL_INSIDE = `  #ifdef CRYSTAL
   #endif
   float cover = 1.0;
   #ifdef GLASS
-    float thick = 1.0 - 0.75 * border; vec3 stain = pow(clamp(paint * 1.25 + 0.04, 0.02, 1.0), vec3(0.25 + uGlass.y * thick));
+    float close = 1.0;
+    #ifdef FADES
+    close = smoothstep(uGlass.w, uGlass.w * 0.5, d);
+    #endif
+    float solid = uGlassLight.z > 0.0 ? smoothstep(0.35 * uGlassLight.z, uGlassLight.z, sqrt(l2)) : 0.0;
+    float thick = 1.0 - 0.75 * border; float turn1 = fwidth(p1); if (close > 0.0) { vec3 stain = pow(clamp(paint * 1.25 + 0.04, 0.02, 1.0), vec3(0.25 + uGlass.y * thick * (1.0 + 0.6 * solid)));
     vec3 seen = around(bent); seen = mix(seen, vec3(0.25 + 1.1 * dot(seen, vec3(0.3, 0.5, 0.2))), uGlassByGlow); vec3 inside = seen * stain * (0.7 + 0.5 * plane + 0.5 * plane2) + split(p2 * 0.9) * sliver * uGemInside.z * 0.5;
-    float crease = (1.0 - smoothstep(0.6, 1.8, abs(p1 - 0.5) / max(fwidth(p1), 1e-4))) * step(fwidth(p1), 0.08); inside += uGemLow * crease * 0.5 * uGemInside.y * step(d, 45.0);
-    c = mix(c, inside, uGlass.x * mix(1.0, vLook.x, uGlassByGlow)); c *= mix(1.0, 1.0 - 0.15 * thick, uGlassByGlow * vLook.x);
+    float crease = (1.0 - smoothstep(0.6, 1.8, abs(p1 - 0.5) / max(turn1, 1e-4))) * step(turn1, 0.08); inside += uGemLow * crease * 0.5 * uGemInside.y * step(d, 45.0);
+    c = mix(c, inside, close * uGlass.x * mix(1.0, vLook.x, uGlassByGlow)); } c *= mix(1.0, 1.0 - 0.15 * thick, uGlassByGlow * vLook.x);
     float heart = exp(-l2 / (uGlassLight.y * uGlassLight.y)) * vLook.x; c += (paint * 0.8 + vec3(0.9) * heart) * heart * uGlassLight.x;
+    c += uGemLow * uGlassLight.w * (1.0 - vLook.x) * exp(-l2 / (uGlassLight.y * uGlassLight.y * 4.0)) * (0.35 + 0.9 * plane + 0.5 * plane2);
   #endif`;
 
 /** The mirrored sky and the bright edges of a crystal. */
@@ -74,11 +80,14 @@ export const CRYSTAL_EDGES = `  #ifdef CRYSTAL
     c = mix(c, sky * mix(0.5, 1.0, open), clamp(uGemShape.z + (1.0 - uGemShape.z) * pow(graze, 3.0), 0.0, 0.9) * uGemShape.w);
     vec3 rimLine = uGemLine;
     #ifdef GLASS
-    rimLine = mix(uGemLine, paint * 1.1 + 0.5, vLook.x * uGlassByGlow);
+    rimLine = mix(uGemLine, paint * 1.1 + 0.5, vLook.x * uGlassByGlow); c += uGemLow * uGlassLight.w * 0.6 * (1.0 - vLook.x) * pow(graze, 2.5);
     #endif
     float wide = clamp(uGemShape.x * 640.0 / d, 1.1, 7.0); float onLine = (1.0 - smoothstep(wide * 0.45, wide, toLine)) * smoothstep(0.0, 0.02, 1.0 - border) * (0.35 + 0.6 * smoothstep(90.0, 10.0, d)) * smoothstep(3.0, 16.0, toLine / max(border, 1e-3));
+    #ifdef FADES
+    onLine *= close;
+    #endif
     #ifdef GLASS
-    cover = mix(1.0, clamp(uGlass.z + (1.0 - uGlass.z) * (pow(graze, 3.0) + 0.45 * thick * plane + heart) + onLine, 0.0, 1.0), mix(1.0, smoothstep(0.3, 0.7, vLook.x), uGlassByGlow));
+    cover = mix(1.0, clamp(uGlass.z + (1.0 - uGlass.z) * (solid + pow(graze, 3.0) + 0.45 * thick * plane + heart) + onLine, 0.0, 1.0), mix(1.0, smoothstep(0.3, 0.7, vLook.x), uGlassByGlow));
     #endif
     c = mix(c, rimLine * (0.55 + 0.6 * max(facing * 0.5 + 0.5, lit)), onLine);
   #endif`;
@@ -109,8 +118,8 @@ export const GROUND_LIGHT = `  #ifdef FACETS
 export function setCrystal(material: ShaderMaterial, g: CrystalLook): void {
   Object.assign(material.uniforms, { uGemHigh: { value: new Color(g.high) }, uGemLow: { value: new Color(g.low) }, uGemDeep: { value: new Color(g.deep) }, uGemLine: { value: new Color(g.line).multiplyScalar(g.lineStrength) }, uGemShape: { value: new Vector4(g.lineWidth, g.through, g.mirror, g.mirrorShare) }, uGemInside: { value: new Vector3(g.planesPerMetre, g.planes, g.split) } });
   if (g.glass) {
-    const { share, depth, cover, light: inner, lightReach, byGlow } = g.glass;
-    Object.assign(material.uniforms, { uGlass: { value: new Vector4(share, depth, cover ?? 1, 0) }, uGlassLight: { value: new Vector4(inner ?? 0, lightReach ?? 1, 0, 0) }, uGlassByGlow: { value: byGlow ? 1 : 0 } });
+    const { share, depth, cover, light: inner, lightReach, byGlow, solidFrom, spill, fadesBy } = g.glass;
+    Object.assign(material.uniforms, { uGlass: { value: new Vector4(share, depth, cover ?? 1, fadesBy ?? 0) }, uGlassLight: { value: new Vector4(inner ?? 0, lightReach ?? 1, solidFrom ?? 0, spill ?? 0) }, uGlassByGlow: { value: byGlow ? 1 : 0 } });
     material.transparent = (cover ?? 1) < 1;
   }
 }
@@ -124,4 +133,33 @@ export function setFacets(material: ShaderMaterial, f: FacetLook): void {
     Object.assign(material.uniforms, { uBands: { value: new Vector4(b.direction[0] / l, b.direction[1] / l, b.every, b.width / b.every) }, uBandLight: { value: new Vector4(b.strength, b.driftPerSecond, b.breaksPerMetre, b.bend) } });
   }
   if (f.cast) {material.uniforms['uCast'] = { value: new Vector3(f.cast.strength, f.cast.reach, 0) };}
+}
+
+export interface PolishLook { readonly mirror: Readonly<Record<'uMirror' | 'uMirrorAt', { value: unknown }>>; readonly ripple: Texture; readonly tint: string; readonly least: number; readonly most: number; readonly wet: number; readonly tilesPerMetre: number }
+
+export const POLISH_VERTEX_PARS = `#ifdef MIRROR
+uniform mat4 uMirrorAt; varying vec4 vSeen;
+#endif
+`;
+
+export const POLISH_VERTEX = `#ifdef MIRROR
+    vSeen = uMirrorAt * vec4(vWorld, 1.0);
+  #endif
+`;
+
+export const POLISH_PARS = `
+#ifdef MIRROR
+uniform sampler2D uMirror; uniform sampler2D uMirrorRipple; uniform vec4 uMirrorShape; uniform vec3 uMirrorTint; varying vec4 vSeen;
+#endif`;
+
+export const POLISH_SURFACE = `
+  #ifdef MIRROR
+    vec3 wet = texture2D(uMirrorRipple, vWorld.xz * uMirrorShape.w).rgb * 2.0 - 1.0; vec2 seenAt = vSeen.xy / vSeen.w + (n.xz * 1.1 + wet.xy * uMirrorShape.z) / (1.0 + d * 0.04) * vec2(0.7, 1.0); vec2 drawn = vec2(0.0, 0.012 + 0.012 * wet.z);
+    vec3 shown = texture2D(uMirror, seenAt).rgb * 0.5 + texture2D(uMirror, seenAt + drawn).rgb * 0.3 + texture2D(uMirror, seenAt - drawn).rgb * 0.2;
+    c += shown * uMirrorTint * smoothstep(0.6, 0.95, n.y) * mix(uMirrorShape.x, uMirrorShape.y, pow(graze, 2.5)) * (0.75 + 0.35 * wet.z) * open;
+  #endif`;
+
+export function setPolish(material: ShaderMaterial, look: PolishLook): void {
+  material.defines['MIRROR'] = '';
+  Object.assign(material.uniforms, look.mirror, { uMirrorRipple: { value: look.ripple }, uMirrorTint: { value: new Color(look.tint) }, uMirrorShape: { value: new Vector4(look.least, look.most, look.wet, look.tilesPerMetre) } });
 }

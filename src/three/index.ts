@@ -1,4 +1,7 @@
 export * from './env';
+export * from './edge-lit';
+export * from './corona';
+export * from './hem-veil';
 export * from './ribbon';
 export * from './post';
 export * from './organic';
@@ -26,3 +29,8 @@ export * from './sea';
 export * from './drops';
 export * from './foam-weave';
 export type { WetLook } from './wet-surface';
+export * from './arc-light';
+export * from './arcs';
+export * from './arc-body';
+export * from './mirror';
+export { growFork, jagged, between, type Fork, type ForkLook, type ForkPoint, type Spot } from '../fork-math';
