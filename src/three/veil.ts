@@ -36,7 +36,9 @@ void main() {
   float edge = 1.0 - smoothstep(0.35, 1.0, abs(v));
   float fade = pow(1.0 - u, 1.3);
   vec3 c = mix(uHead, uEnd, smoothstep(0.0, uTurned, u));
-#if WEAVE == 1
+#ifdef OWN_PAINT
+//OWN
+#elif WEAVE == 1
   float s = 0.0;
   for (float i = 1.0; i < 12.0; i += 1.0) { if (i > uStrands) break; s += bolt(v, u, i); }
   float paint = edge * fade * uBody * 0.6;
@@ -121,6 +123,8 @@ export interface VeilLook {
   readonly edge?: string;
   /** For `blaze`, `spectrum` and `bow`: a ring, whose last point is its first one again. */
   readonly closed?: boolean;
+  /** Shader text used instead of a weave; it writes gl_FragColor from u, v and c. See `FOAM_WEAVE`. */
+  readonly paint?: string;
 }
 
 /** The view a veil is drawn in: its full width changes by at most `slope` pixels per pixel along it. */
@@ -158,8 +162,8 @@ export function createVeil(look: VeilLook, segments: number): Veil {
   const shown = { value: 1 };
   const fadeIn = { value: 0 };
   const material = new ShaderMaterial({
-    vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
-    defines: { WEAVE: WEAVES.indexOf(look.weave ?? 'silk'), ...(look.closed ? { CLOSED: '' } : {}) },
+    vertexShader: VERTEX, fragmentShader: FRAGMENT.replace('//OWN', look.paint ?? ''), transparent: true, depthWrite: false, side: DoubleSide, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
+    defines: { WEAVE: WEAVES.indexOf(look.weave ?? 'silk'), ...(look.closed ? { CLOSED: '' } : {}), ...(look.paint ? { OWN_PAINT: '' } : {}) },
     uniforms: { uHead: { value: new Color(look.head) }, uEnd: { value: new Color(look.end) }, uTime: time, uOpacity: { value: look.opacity }, uStrands: { value: look.strands }, uSolid: { value: 0 }, uBody: { value: look.body ?? 0 }, uTurned: { value: look.endColorAt ?? 0.75 }, uShown: shown, uFadeIn: fadeIn, uHot: { value: new Color(look.hot ?? look.head) }, uEdge: { value: new Color(look.edge ?? look.head) } },
   });
   const mesh = new Mesh(geometry, material);
