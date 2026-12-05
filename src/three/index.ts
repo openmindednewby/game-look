@@ -22,3 +22,8 @@ export * from './model-rig';
 export * from './model-shapes';
 export * from './tufts';
 export * from './rush';
+export * from './arc-light';
+export * from './arcs';
+export * from './arc-body';
+export * from './mirror';
+export { growFork, jagged, between, type Fork, type ForkLook, type ForkPoint, type Spot } from '../fork-math';

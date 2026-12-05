@@ -125,3 +125,32 @@ export function setFacets(material: ShaderMaterial, f: FacetLook): void {
   }
   if (f.cast) {material.uniforms['uCast'] = { value: new Vector3(f.cast.strength, f.cast.reach, 0) };}
 }
+
+export interface PolishLook { readonly mirror: Readonly<Record<'uMirror' | 'uMirrorAt', { value: unknown }>>; readonly ripple: Texture; readonly tint: string; readonly least: number; readonly most: number; readonly wet: number; readonly tilesPerMetre: number }
+
+export const POLISH_VERTEX_PARS = `#ifdef MIRROR
+uniform mat4 uMirrorAt; varying vec4 vSeen;
+#endif
+`;
+
+export const POLISH_VERTEX = `#ifdef MIRROR
+    vSeen = uMirrorAt * vec4(vWorld, 1.0);
+  #endif
+`;
+
+export const POLISH_PARS = `
+#ifdef MIRROR
+uniform sampler2D uMirror; uniform sampler2D uMirrorRipple; uniform vec4 uMirrorShape; uniform vec3 uMirrorTint; varying vec4 vSeen;
+#endif`;
+
+export const POLISH_SURFACE = `
+  #ifdef MIRROR
+    vec3 wet = texture2D(uMirrorRipple, vWorld.xz * uMirrorShape.w).rgb * 2.0 - 1.0; vec2 seenAt = vSeen.xy / vSeen.w + (n.xz * 1.1 + wet.xy * uMirrorShape.z) / (1.0 + d * 0.04) * vec2(0.7, 1.0); vec2 drawn = vec2(0.0, 0.012 + 0.012 * wet.z);
+    vec3 shown = texture2D(uMirror, seenAt).rgb * 0.5 + texture2D(uMirror, seenAt + drawn).rgb * 0.3 + texture2D(uMirror, seenAt - drawn).rgb * 0.2;
+    c += shown * uMirrorTint * smoothstep(0.6, 0.95, n.y) * mix(uMirrorShape.x, uMirrorShape.y, pow(graze, 2.5)) * (0.75 + 0.35 * wet.z) * open;
+  #endif`;
+
+export function setPolish(material: ShaderMaterial, look: PolishLook): void {
+  material.defines['MIRROR'] = '';
+  Object.assign(material.uniforms, look.mirror, { uMirrorRipple: { value: look.ripple }, uMirrorTint: { value: new Color(look.tint) }, uMirrorShape: { value: new Vector4(look.least, look.most, look.wet, look.tilesPerMetre) } });
+}
