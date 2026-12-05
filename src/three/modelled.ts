@@ -1,9 +1,12 @@
-import { Color, DirectionalLight, DoubleSide, ShaderMaterial, type Texture, UniformsLib, UniformsUtils, Vector3, Vector4 } from 'three';
+import { Color, DirectionalLight, DoubleSide, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, Vector4 } from 'three';
 import { surfaceDefines } from '../surface-parts';
 import { CRYSTAL_EDGES, CRYSTAL_INSIDE, CRYSTAL_PARS, type CrystalLook, type FacetLook, GROUND_LIGHT, POLISH_PARS, POLISH_SURFACE, POLISH_VERTEX, POLISH_VERTEX_PARS, type PolishLook, setCrystal, setFacets, setPolish } from './crystal-surface';
 import { HAZE_GLSL, type HazeUniforms } from './haze';
+import type { BrushLook, CoreLook, CrackLook, SprinkleLook } from './modelled-looks';
+import { setWet, WET_LIGHT, WET_PARS, wetDefines, type WetLook } from './wet-surface';
 import { setWind, WIND_BEND, WIND_LIGHT, WIND_PARS, WIND_SHADE, WIND_START, type WindUniforms } from './wind-surface';
 
+export type { BrushLook, CoreLook, CrackLook, SprinkleLook } from './modelled-looks';
 export type { BandLook, CrystalLook, FacetLook, FrostLook, GlassLook, PolishLook } from './crystal-surface';
 
 /** Light on sculpted models: one key light with a real shadow, a sky and a ground fill, a rim from the bright sky side and one moving lamp. */
@@ -156,6 +159,7 @@ uniform vec4 uCore[CORE]; uniform vec3 uCoreHot; uniform vec3 uCoreMiddle; unifo
 uniform sampler2D uCracks; uniform vec4 uCrackShape; uniform vec3 uCrackHot; uniform vec3 uCrackWarm; uniform float uCrackPower; uniform float uCrackCrust; varying vec3 vRest; varying vec3 vRestN;
 #endif
 ${CRYSTAL_PARS}${POLISH_PARS}
+${WET_PARS}
 #ifdef SPRINKLE
 uniform sampler2D uSprinkle; uniform vec3 uSprinkleShape; uniform vec3 uPetalA; uniform vec3 uPetalB; uniform vec3 uBlade;
 #endif
@@ -215,6 +219,7 @@ ${CRYSTAL_EDGES}
   vec3 h = normalize(uKeyDir - ray);
   c += uKey * lit * gloss * gloss * 0.55 * pow(max(dot(n, h), 0.0), mix(10.0, 70.0, gloss));
 ${GROUND_LIGHT}${POLISH_SURFACE}
+${WET_LIGHT}
   float awake = 1.0;
   #ifdef GLOW_NEAR
     awake = mix(uGlowNear.x, uGlowNear.y, exp(-dot(toLamp.xz, toLamp.xz) / (uGlowNear.z * uGlowNear.z)));
@@ -247,16 +252,6 @@ ${GROUND_LIGHT}${POLISH_SURFACE}
   #endif
 }`;
 
-export interface SprinkleLook { readonly map: Texture; readonly tilesPerMetre: number; readonly petals: readonly [string, string]; readonly glow: number; readonly blade: string; readonly bladeShare: number }
-
-/** Light inside a body: one glowing line through 2 or more points, seen through the surface. */
-export interface CoreLook { readonly points: number; readonly hot: string; readonly hotStrength: number; readonly middle: string; readonly middleStrength: number; readonly outer: string; readonly detail: number }
-
-export interface BrushLook { readonly map: Texture; readonly tilesPerMetre: number; readonly strength: number; readonly tint: string; readonly leanToTint: number }
-
-/** Cracks over a surface, a `live` share of them on fire; `space` is `model` for things that move or bend. */
-export interface CrackLook { readonly map: Texture; readonly tilesPerMetre: number; readonly width: number; readonly live: number; readonly halo: number; readonly hot: string; readonly hotStrength: number; readonly warm: string; readonly warmStrength: number; readonly space: 'world' | 'model'; readonly crustOnGlow?: number }
-
 /** Per-material settings: how much haze it takes, and self 1 for the thing that carries the lamp (it is lit evenly by its own light). */
 export interface ModelledOptions { readonly haze?: number; readonly self?: number; /** Own colour for covered corners, for a warm body in a cold scene. */ readonly deep?: string;
   readonly brush?: BrushLook;
@@ -268,13 +263,14 @@ export interface ModelledOptions { readonly haze?: number; readonly self?: numbe
   readonly cracks?: CrackLook;
   readonly crystal?: CrystalLook;
   readonly facets?: FacetLook; readonly polish?: PolishLook;
+  readonly wet?: WetLook;
   readonly twoSidedWithLightThrough?: number;
   readonly wind?: { readonly of: WindUniforms; readonly gustsPerPixel?: boolean };
 }
 
 /** Material for models baked by game-assets bake-models (painted vertex colour, glow, gloss, occlusion, sway); works on plain, instanced and skinned meshes. */
 export function createModelledMaterial(light: ModelLight, haze: HazeUniforms, options: ModelledOptions = {}): ShaderMaterial {
-  const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, lights: true, uniforms: UniformsUtils.merge([UniformsLib.lights]), defines: { ...(options.brush ? { BRUSH: '' } : {}), ...(options.glowNearLamp ? { GLOW_NEAR: '' } : {}), ...(options.sprinkle ? { SPRINKLE: '' } : {}), ...(options.cracks ? { CRACKS: options.cracks.space === 'world' ? 1 : 2 } : {}), ...(options.core ? { CORE: options.core.points } : {}), ...(options.crystal ? { CRYSTAL: '' } : {}), ...surfaceDefines({ ...(options.crystal?.glass ? { glass: options.crystal.glass } : {}), ...(options.facets ? { facets: options.facets } : {}) }), ...(options.wind ? { WIND: '', ...(options.wind.gustsPerPixel ? { WIND_GROUND: '' } : {}) } : {}), ...(options.twoSidedWithLightThrough === undefined ? {} : { THROUGH: '' }) } });
+  const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, lights: true, uniforms: UniformsUtils.merge([UniformsLib.lights]), defines: { ...(options.brush ? { BRUSH: '' } : {}), ...(options.glowNearLamp ? { GLOW_NEAR: '' } : {}), ...(options.sprinkle ? { SPRINKLE: '' } : {}), ...(options.cracks ? { CRACKS: options.cracks.space === 'world' ? 1 : 2 } : {}), ...(options.core ? { CORE: options.core.points } : {}), ...(options.crystal ? { CRYSTAL: '' } : {}), ...wetDefines(options.wet), ...surfaceDefines({ ...(options.crystal?.glass ? { glass: options.crystal.glass } : {}), ...(options.facets ? { facets: options.facets } : {}) }), ...(options.wind ? { WIND: '', ...(options.wind.gustsPerPixel ? { WIND_GROUND: '' } : {}) } : {}), ...(options.twoSidedWithLightThrough === undefined ? {} : { THROUGH: '' }) } });
   Object.assign(material.uniforms, light.uniforms, haze, { uHazeScale: { value: options.haze ?? 1 }, uSelf: { value: options.self ?? 0 }, uRimShare: { value: options.rimShare ?? 1 }, uGlowShare: { value: options.glowShare ?? 1 } }, options.deep ? { uDeep: { value: new Color(options.deep) } } : {});
   if (options.brush) {Object.assign(material.uniforms, { uBrush: { value: options.brush.map }, uBrushShape: { value: new Vector3(options.brush.tilesPerMetre, options.brush.strength, options.brush.leanToTint) }, uBrushTint: { value: new Color(options.brush.tint) } });}
   if (options.glowNearLamp) {material.uniforms['uGlowNear'] = { value: new Vector3(options.glowNearLamp.far, options.glowNearLamp.near, options.glowNearLamp.reach) };}
@@ -289,6 +285,7 @@ export function createModelledMaterial(light: ModelLight, haze: HazeUniforms, op
   if (options.wind) {setWind(material, options.wind.of);}
   if (options.crystal) {setCrystal(material, options.crystal);}
   if (options.facets) {setFacets(material, options.facets);} if (options.polish) {setPolish(material, options.polish);}
+  if (options.wet) {setWet(material, options.wet);}
   if (options.core) {
     const { points, hot, hotStrength, middle, middleStrength, outer, detail } = options.core;
     Object.assign(material.uniforms, { uCore: { value: Array.from({ length: points }, () => new Vector4(0, 0, 0, 1)) }, uCoreHot: { value: new Color(hot).multiplyScalar(hotStrength) }, uCoreMiddle: { value: new Color(middle).multiplyScalar(middleStrength) }, uCoreOuter: { value: new Color(outer) }, uCoreDetail: { value: detail } });
