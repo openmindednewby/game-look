@@ -10,3 +10,6 @@ export * from './tuft-math';
 export * from './throw-math';
 export * from './edge-heart';
 export * from './arc-bounds';
+export * from './gas-kind';
+export * from './path-window';
+export * from './hero-blend';

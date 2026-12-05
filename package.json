@@ -73,9 +73,16 @@
     "styles": "npm run styles:build && node harness/styles-capture.mjs"
   },
   "peerDependencies": {
+    "@dloizides/game-skins": ">=0.2.1",
     "three": ">=0.160.0"
   },
+  "peerDependenciesMeta": {
+    "@dloizides/game-skins": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@dloizides/game-skins": "^0.2.1",
     "@types/jest": "^29.5.0",
     "@types/node": "^20.19.32",
     "@types/three": "^0.186.0",
